@@ -1,10 +1,10 @@
-# HEIMDALL — Unreleased
+# HEIMDALL — Development log for v1.2.0.0
 
 DCS-IPIA is now HEIMDALL — Simulation Control Manager. This update replaces the application name, executable, product artwork, application icons, installer branding, help, and generated-document branding.
 
 Existing profiles, workspaces, and licenses keep their compatibility identifiers. The installer retains its upgrade identity and previous installation directory. See the [branding guide](../docs/heimdall-branding.md) for asset sources and compatibility details.
 
-This does not change Free/Premium game availability. Published v1.1.1.0 release notes and version remain historical; update them together when preparing the next release.
+This does not change Free/Premium game availability. The authoritative v1.2.0.0 release summary is in [RELEASE-NOTES.md](RELEASE-NOTES.md). This file preserves the development log, including the implementation-stage limitations recorded below; it is not a separate statement of current release availability.
 
 ## Startup repair and source rename
 
