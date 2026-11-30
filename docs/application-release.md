@@ -6,7 +6,7 @@ The executable initializes isolated data, checks shipped hardware and native PNG
 
 ## Version and notes contract
 
-`release/version.json` and the first line of `release/RELEASE-NOTES.md` must name the same application version. The documented baseline is currently 1.1.1.0. A candidate built from a later commit with that baseline number is a CI candidate, not the already-published v1.1.1.0 artifact; always identify its full source commit and checksums.
+`release/version.json` and the first line of `release/RELEASE-NOTES.md` must name the same application version. The documented baseline is currently 1.2.0.0. A candidate built from a later commit with that baseline number is a CI candidate, not proof of a published v1.2.0.0 artifact; always identify its full source commit and checksums.
 
 Before publishing a new version:
 
@@ -16,16 +16,16 @@ Before publishing a new version:
 4. Explicit `vX.X.X.X` tag pushes remain supported, but the tag must match both the source version file and release-note heading. A mismatched tag fails before packaging/publication.
 5. Record artifact identities, hashes, actual acceptance results and the maintainer decision using [release acceptance](release-acceptance.md). Publication does not supply missing physical-controller or distribution evidence.
 
-A main-branch request naming an already-published version succeeds without packaging or publishing again. This permits correcting the documented baseline without replacing a release. Existing tag-triggered releases and un-released existing tags remain protected from replacement. Bump the version and notes together for another release. This documentation PR does not request a new application release.
+A main-branch request naming an already-published version succeeds without packaging or publishing again. This permits correcting the documented baseline without replacing a release. Existing tag-triggered releases and un-released existing tags remain protected from replacement. Bump the version and notes together for another release. A version change is a release request and must pass the release workflow's gates.
 
 ## Published release descriptions
 
-Earlier release pages reused notes headed v0.0.0.5, including now-closed migration issues. The corrected source notes describe v1.1.1.0; they do not retroactively describe older tags. The workflow checks prevent version-mismatched notes in future publication, but they cannot prove the factual completeness of a changelog.
+Earlier release pages reused notes headed v0.0.0.5, including now-closed migration issues. The [archived v1.1.1.0 notes](../release/RELEASE-NOTES-1.1.1.0.md) describe that historical version; the current source notes describe v1.2.0.0. Neither retroactively describes older tags. The workflow checks prevent version-mismatched notes in future publication, but they cannot prove the factual completeness of a changelog.
 
 Repository commits do not edit existing GitHub Release descriptions. To correct the current page separately, a maintainer with GitHub CLI access can run:
 
 ```powershell
-gh release edit v1.1.1.0 --repo ScottyMac52/DCS-IPIA --notes-file release/RELEASE-NOTES.md
+gh release edit v1.1.1.0 --repo ScottyMac52/DCS-IPIA --notes-file release/RELEASE-NOTES-1.1.1.0.md
 ```
 
 For an older page, review that exact tag's changes and supply its own notes file. Retain tags, binaries, checksums and historical fixture documents. Do not paste the latest release's changes into every older description.
@@ -35,3 +35,9 @@ For an older page, review that exact tag's changes and supply its own notes file
 `--release-smoke <isolated-folder>` is the explicit packaged-app diagnostic option. It writes evidence in its own folder and exits; normal startup uses the selected user's data. Synthetic generic/custom fixture acceptance uses controlled test infrastructure and does not grant normal Free users access to reserved workflows.
 
 Notice collection captures the resolved dependency graph, available full notices, exact runtime packs and artwork/font provenance. Hashes establish packaged identity, not notice completeness or image redistribution permission. Real hardware/DCS, older-release upgrades, display/accessibility and final distribution decisions remain separately recorded in [distribution readiness](distribution-readiness.md) and [source review](distribution-review.md).
+
+## Recover a mismatched, unpublished release tag
+
+A workflow retry uses the original run's commit. Re-running a tag failure after changing main does not make the retry check out the corrected main commit.
+
+When a tag was created with mismatched version metadata and no GitHub Release or published artifacts exist, first merge the reviewed version/notes correction. A maintainer can then explicitly replace only that failed, unpublished tag with the corrected commit, using an expected-old-SHA lease, and start a fresh Release workflow on the corrected tag. Verify the new run's source SHA before publication. Do not move tags for published releases or replace historical assets. The normal workflow continues to reject existing tags on main; recovery is an explicit maintainer operation.

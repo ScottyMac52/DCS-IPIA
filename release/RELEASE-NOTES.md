@@ -1,27 +1,32 @@
-# DCS-IPIA v1.1.1.0
+# HEIMDALL v1.2.0.0
 
-This release improves the Pages editor and Free Edition snapshot import. It includes the compact workspace and the changes listed below. Published assets are identified by the tag and its TEST-EVIDENCE.json, DISTRIBUTION-EVIDENCE.json and SHA256SUMS.txt; see [GitHub Releases](https://github.com/ScottyMac52/DCS-IPIA/releases/tag/v1.1.1.0).
+HEIMDALL — Simulation Control Manager replaces DCS-IPIA. This release brings the renamed application and the intervening workspace, controller and rendering improvements into the documented release baseline.
 
 ## Changes
 
-- Free snapshot import offers **Remove unsupported devices and import** or **Cancel import** before inserting data. Reviewed conversion removes unsupported device memberships and dependent assignments/modifiers/pages while preserving supported content and the original snapshot. Existing saved mixed-hardware modules retain their edition restrictions. Compatible keyboard profiles can survive conversion.
-- Pages hides summary-card controls on non-summary pages and hides card fields until a card is selected. Long summary descriptions expand and paginate instead of being truncated.
-- The compact workspace provides eight top feature tabs, a split Assignments command/drawing layout, complete-drawing Fit, manual zoom and remembered splitter/disclosure preferences.
-- Input feedback uses blue aircraft Base with contrasting edges, consistent modifier colors and a separate cyan UI Layer Base. Both training lessons use the updated palette.
-- Owner appearance customization supports per-window/workspace backgrounds and independent controller-artwork opacity in previews; exported kneeboards retain their original appearance.
-- Hardware setup is offered once per profile. Dismissing it suppresses repeated automatic prompts; explicit reruns preserve completion and saved data.
-- Assignment-label search and replace supports reviewed previews and regex timeout recovery.
+- Rename the application, executable, solution, projects, installer, artwork, help and generated-document branding to HEIMDALL. Existing profile, workspace, license and installer compatibility identifiers are retained.
+- Provide game selection and guarded workspace switching for DCS World, Elite Dangerous and Star Wars: Squadrons, subject to edition availability.
+- Improve Elite Dangerous controller add/remove/replace reviews, unresolved-controller export reviews, native preset naming and captured-selector handling. Exports remain separate reviewed files; installing them into the game is an explicit user step.
+- Improve the Squadrons workspace with compatible Flight assignments, clearer controller setup, numerically ordered captured slots, reviewed physical links and supported native joystick editing. Unsupported captured records remain preserved.
+- Share exact, case-sensitive command catalog lookup across the game adapters while retaining each adapter's native command identities and independent mutable command copies.
+- Improve native image decoding and artwork rendering. Validate JPEG frame component tables before native decoding and use eager, byte-backed raster decoding for artwork and custom-image verification.
+- Update SkiaSharp and its Linux native assets together to 4.158.0, Svg.Skia to 5.2.4, Serilog hosting/configuration to 11.0.0 and Coverlet tools to 10.1.1.
+- Retain the compact workspace, persistent layout preferences, isolated guided training, backup/recovery and reviewed native output workflows.
 
-## Editions and training
+## Editions and compatibility
 
-Free supports the explicit reviewed Thrustmaster catalog, a fixed photographic Flight Patch/Navy-Amber appearance, supported-workspace authoring, save/build/export/deployment and backup/recovery. Existing reserved/mixed modules remain readable without permitting edits or output.
+Free supports DCS World using the reviewed Thrustmaster catalog and the fixed Navy-Amber appearance. Other simulator integrations and additional Premium features require a signed Premium or Owner license. Customer Premium availability and pricing remain TBA; this release does not introduce checkout or subscriptions.
 
-Signed offline Owner activation unlocks all implemented hardware/features, including live input testing, appearance customization and interactive training. The lessons use an isolated temporary database, a fictional generic joystick and simulated input. They currently require Owner access; free training is proposed and has not shipped. Customer Premium availability, pricing, checkout and activation remain TBA. No payment is accepted by this release. See [edition availability](https://github.com/ScottyMac52/DCS-IPIA/blob/main/docs/design/free-edition.md).
+Guided training uses isolated temporary data, fictional hardware and simulated input. Existing profiles and saved preferences retain their compatibility paths. See the [edition guide](../docs/design/free-edition.md) and [branding/upgrade guide](../docs/heimdall-branding.md) for details.
 
 ## Install, update and verify
 
-Use setup.exe or extract the portable Windows x64 ZIP. Back up user data through **Data & recovery** before upgrading; back up DCS Saved Games inputs separately. The installer preserves user data. Review [Fly Now and Clear](https://github.com/ScottyMac52/DCS-IPIA/blob/main/docs/fly-now.md) before deployment: Clear removes recorded copied files and does not automatically restore earlier DCS controls.
+Use the Windows x64 installer or portable ZIP produced by the tested release workflow. Back up user data through **Data & recovery** before upgrading, and back up game-native controls separately. See [Fly Now and Clear](../docs/fly-now.md) before deployment: Clear removes recorded copied files and does not automatically restore earlier DCS controls.
 
-Required CI checks include Linux/Windows tests, per-assembly 80% line and branch coverage, method CRAP ≤ 50 in the six measured production layers, rendered Windows smoke and exact portable/installer payload checks. Passing automation is separate from hands-on controller/DCS, older-version upgrade/recovery and display/accessibility acceptance.
+Release publication requires the .NET quality gates, Windows solution/tests/WPF smoke, structural and inventory checks, and exact portable/installer payload verification. Independent 80% line / 80% branch coverage and method CRAP <= 50 remain enforced. Published artifacts include TEST-EVIDENCE.json, DISTRIBUTION-EVIDENCE.json and SHA256SUMS.txt.
 
-Migration issues #83/#9/#111 are closed. Current acceptance is tracked in #188–#194 and #245; artwork/dependency review remains in #183/#192/#193. Publication does not mark pending observations or distribution decisions complete. Historical consumer sources, releases and pinned fixtures remain preserved.
+Automated acceptance does not establish every physical controller's in-game behavior, upgrade/recovery scenario or distribution decision. See [distribution readiness](../docs/distribution-readiness.md).
+
+## Previous release
+
+The original [DCS-IPIA v1.1.1.0 notes](RELEASE-NOTES-1.1.1.0.md) are preserved separately. These v1.2.0.0 notes do not redefine the contents of historical releases.

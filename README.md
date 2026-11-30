@@ -2,7 +2,7 @@
 
 ![HEIMDALL — Simulation Control Manager](src/Heimdall.App/Branding/heimdall-banner.png)
 
-HEIMDALL — Simulation Control Manager replaces DCS-IPIA. See the [branding and upgrade guide](docs/heimdall-branding.md) and [unreleased changes](release/UNRELEASED.md).
+HEIMDALL — Simulation Control Manager replaces DCS-IPIA. See the [branding and upgrade guide](docs/heimdall-branding.md) and [release notes](release/RELEASE-NOTES.md).
 [HEIMDALL artwork and asset guide](src/Heimdall.App/Branding/PROVENANCE.md).
 
 ## Initial Free Edition
@@ -70,7 +70,7 @@ guarantee publication. Reports are attached to Actions runs, not GitHub Pages.
 
 DCS Input Profile Importer Application authors and builds DCS profiles, hardware layouts, UI Layer assignments, documentation, kneeboards and OvGME packages from local SQLite state and portable snapshots. The published installer includes the database-backed editor and compact workspace. Existing consumer repositories and historical releases remain preserved; replacing a particular consumer workflow requires its own measured review.
 
-Start with the [documentation index](docs/README.md), [edition availability](docs/design/free-edition.md), [release notes](release/RELEASE-NOTES.md) and [tested-release process](docs/application-release.md). The current documented release baseline is **v1.1.1.0**; [GitHub Releases](https://github.com/ScottyMac52/DCS-IPIA/releases) lists published versions. `main` can include later unreleased changes.
+Start with the [documentation index](docs/README.md), [edition availability](docs/design/free-edition.md), [release notes](release/RELEASE-NOTES.md) and [tested-release process](docs/application-release.md). The current documented release baseline is **v1.2.0.0**; [GitHub Releases](https://github.com/ScottyMac52/DCS-IPIA/releases) lists published versions. `main` can include later unreleased changes.
 
 ## Visual Studio
 
@@ -93,7 +93,7 @@ Choose **Help → Training / Guided workflows…** to watch the real application
 create a module from scratch or import a supplied DCS Saved Games configuration.
 Pause to read, advance one step, restart, or adjust playback speed. Sample data
 and outputs use an isolated temporary database; your configuration stays unchanged.
-Training is free on current `main` (unreleased after v1.1.1.0). Both lessons demonstrate Premium capabilities with fictional hardware and simulated input without changing your normal edition. The published v1.1.1.0 lessons still require Owner activation. See [interactive training](docs/interactive-training.md).
+Training is free from v1.2.0.0. Both lessons demonstrate Premium capabilities with fictional hardware and simulated input without changing your normal edition. The published v1.1.1.0 lessons still require Owner activation. See [interactive training](docs/interactive-training.md).
 
 ## Migration and OvGME status
 
