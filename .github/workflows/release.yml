@@ -5,7 +5,10 @@ on:
     tags:
       - 'v*.*.*.*'
     branches: [main]
-    paths: [release/version.json]
+    paths:
+      - release/version.json
+      - release/RELEASE-NOTES.md
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -65,7 +68,9 @@ jobs:
             $tagUrl = '${{ github.api_url }}/repos/${{ github.repository }}/git/ref/tags/' + $tag
             try { $existingTag = Invoke-RestMethod -Uri $tagUrl -Headers $headers }
             catch { if ([int]$_.Exception.Response.StatusCode -ne 404) { throw } }
-            if ($existingTag) { throw 'This tag already exists; choose a new release version.' }
+            if ($existingTag -and ($existingTag.object.type -ne 'commit' -or $existingTag.object.sha -ne $env:GITHUB_SHA)) {
+              throw 'Unpublished tag points to another commit. Dispatch Release explicitly on that tag after validating its source, or recover the tag with a maintainer-approved lease.'
+            }
           }
           "publish=true" >> $env:GITHUB_OUTPUT
 

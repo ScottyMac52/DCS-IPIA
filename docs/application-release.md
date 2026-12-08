@@ -41,3 +41,7 @@ Notice collection captures the resolved dependency graph, available full notices
 A workflow retry uses the original run's commit. Re-running a tag failure after changing main does not make the retry check out the corrected main commit.
 
 When a tag was created with mismatched version metadata and no GitHub Release or published artifacts exist, first merge the reviewed version/notes correction. A maintainer can then explicitly replace only that failed, unpublished tag with the corrected commit, using an expected-old-SHA lease, and start a fresh Release workflow on the corrected tag. Verify the new run's source SHA before publication. Do not move tags for published releases or replace historical assets. The normal workflow continues to reject existing tags on main; recovery is an explicit maintainer operation.
+
+## Retry a corrected release
+
+The final merge commit must not contain `[skip ci]`, including a squash-merge title copied from a development commit. GitHub ignores skip directives on manual `workflow_dispatch` events. If an unpublished tag already points to the intended corrected source, start a fresh run with `gh workflow run release.yml --ref vX.X.X.X --repo ScottyMac52/DCS-IPIA`; do not rerun an older failed run. Workflow and release-note changes also trigger release preflight on main. An existing lightweight tag is accepted on main only if its commit matches the workflow source exactly; a different or annotated tag requires explicit recovery or a tag-specific dispatch. Published releases remain protected.
