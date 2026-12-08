@@ -6,21 +6,21 @@ The executable initializes isolated data, checks shipped hardware and native PNG
 
 ## Version and notes contract
 
-`release/version.json` and the first line of `release/RELEASE-NOTES.md` must name the same application version. The documented baseline is currently 1.2.0.0. A candidate built from a later commit with that baseline number is a CI candidate, not proof of a published v1.2.0.0 artifact; always identify its full source commit and checksums.
+`release/version.json` and the first line of `release/RELEASE-NOTES.md` must name the same application version. The documented baseline is currently 1.3.0.0. A candidate built from a later commit with that baseline number is a CI candidate, not proof of a published v1.2.0.0 artifact; always identify its full source commit and checksums.
 
 Before publishing a new version:
 
 1. Update the four-component version and write accurate notes headed `# HEIMDALL vX.X.X.X` in a reviewed PR. Describe Free/Owner availability, user-visible changes and known limitations. Do not copy a historical release description unchanged.
 2. Run `python scripts/check_documentation.py` and the appropriate [local checks](../tests/README.md). CI also checks local guide links and the matching notes/version. Keep the independent 80/80/50 and Windows/package checks enabled.
-3. Merge the release request to main. A version-file change triggers the Release workflow. It revalidates notes against the actual requested version and runs its quality, Windows and inventory gates before building/verifying and publishing the exact assets.
-4. Explicit `vX.X.X.X` tag pushes remain supported, but the tag must match both the source version file and release-note heading. A mismatched tag fails before packaging/publication.
+3. Merge the release request to main. A version-file change triggers the Release workflow. It first validates notes, requested version and existing tags/releases in a lightweight preflight job, then runs its quality, Windows and inventory gates before building/verifying and publishing the exact assets.
+4. Do not manually create tags in normal releases; publication creates the tag from the validated manifest. Explicit `vX.X.X.X` tag pushes remain supported for recovery, but the tag must match both the source version file and release-note heading. A mismatched tag fails before packaging/publication.
 5. Record artifact identities, hashes, actual acceptance results and the maintainer decision using [release acceptance](release-acceptance.md). Publication does not supply missing physical-controller or distribution evidence.
 
 A main-branch request naming an already-published version succeeds without packaging or publishing again. This permits correcting the documented baseline without replacing a release. Existing tag-triggered releases and un-released existing tags remain protected from replacement. Bump the version and notes together for another release. A version change is a release request and must pass the release workflow's gates.
 
 ## Published release descriptions
 
-Earlier release pages reused notes headed v0.0.0.5, including now-closed migration issues. The [archived v1.1.1.0 notes](../release/RELEASE-NOTES-1.1.1.0.md) describe that historical version; the current source notes describe v1.2.0.0. Neither retroactively describes older tags. The workflow checks prevent version-mismatched notes in future publication, but they cannot prove the factual completeness of a changelog.
+Earlier release pages reused notes headed v0.0.0.5, including now-closed migration issues. The [archived v1.1.1.0 notes](../release/RELEASE-NOTES-1.1.1.0.md) describe that historical version; the [archived v1.2.0.0 notes](../release/RELEASE-NOTES-1.2.0.0.md) describe that version and the current source notes describe v1.3.0.0. Neither retroactively describes older tags. The workflow checks prevent version-mismatched notes in future publication, but they cannot prove the factual completeness of a changelog.
 
 Repository commits do not edit existing GitHub Release descriptions. To correct the current page separately, a maintainer with GitHub CLI access can run:
 
