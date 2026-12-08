@@ -127,7 +127,7 @@ jobs:
     if: needs.preflight.outputs.publish == 'true'
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -146,16 +146,53 @@ jobs:
           name: HEIMDALL-${{ needs.preflight.outputs.tag }}-tested
           path: release-assets/*
           if-no-files-found: error
+  publish:
+    needs: [preflight, release]
+    if: needs.preflight.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: HEIMDALL-${{ needs.preflight.outputs.tag }}-tested
+          path: release-assets
+      - name: Verify or create exact release tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # Never change an existing tag; resolve annotated tags to their commit.
+          existing=$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}")
+          if [ -z "$existing" ]; then
+            git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
+            existing=$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}")
+          fi
+          actual=$(printf '%s\n' "$existing" | awk 'END {print $1}')
+          if [ "$actual" != "$GITHUB_SHA" ]; then
+            echo "::error::Release tag does not identify the tested source commit."
+            exit 1
+          fi
+          # Reject existing releases, including drafts; do not interpret API errors as absence.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/release-tags.txt"
+          if grep -Fxq "$RELEASE_TAG" "$RUNNER_TEMP/release-tags.txt"; then
+            echo "::error::Release already exists; refusing to replace historical assets."
+            exit 1
+          fi
       - name: Publish tested artifacts
-        if: needs.preflight.outputs.publish == 'true'
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.preflight.outputs.tag }}
-          target_commitish: ${{ github.sha }}
           name: HEIMDALL ${{ needs.preflight.outputs.tag }}
           body_path: release/RELEASE-NOTES.md
           files: release-assets/*
           fail_on_unmatched_files: true
+          overwrite_files: false
           draft: false
           prerelease: false
           make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
