@@ -50,6 +50,13 @@ class DocumentationTests(unittest.TestCase):
         (self.root / "release/RELEASE-NOTES.md").write_text("# DCS-IPIA v1.1.2.0\n", encoding="utf-8")
         self.assertTrue(any("heading must be '# HEIMDALL" in error for error in documentation.check(self.root)))
 
+    def test_release_workflow_gates_expensive_jobs_on_preflight(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        for job in ("quality", "windows", "inventory"):
+            self.assertIn(f"  {job}:\n    needs: preflight\n    if: needs.preflight.outputs.publish == 'true'", workflow)
+        self.assertIn("needs: [preflight, quality, windows, inventory]", workflow)
+        self.assertEqual(1, workflow.count("python scripts/check_documentation.py --version"))
+
     def test_invalid_version_fails(self):
         (self.root / "release/version.json").write_text('{"version":"1.1.1"}', encoding="utf-8")
         self.assertTrue(any("four-component" in error for error in documentation.check(self.root)))

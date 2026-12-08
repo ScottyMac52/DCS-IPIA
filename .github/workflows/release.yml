@@ -11,7 +11,148 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: heimdall-release
+  cancel-in-progress: false
+
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      value: ${{ steps.version.outputs.value }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Resolve version and protect existing releases
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ('${{ github.ref }}'.StartsWith('refs/tags/')) {
+            $tag = '${{ github.ref_name }}'
+          } else {
+            if ('${{ github.ref }}' -ne 'refs/heads/main') { throw 'Release requests must be merged to main.' }
+            $version = (Get-Content release/version.json -Raw | ConvertFrom-Json).version
+            $tag = "v$version"
+          }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+\.\d+  quality:
+    needs: preflight
+    if: needs.preflight.outputs.publish == 'true'
+    uses: ScottyMac52/shared-github-workflows/.github/workflows/reusable-dotnet-ci.yml@main
+    with:
+      dotnet_version: 10.0.x
+      test_project: tests/Heimdall.Tests/Heimdall.Tests.csproj
+      presentation_project: src/Heimdall.App/Heimdall.App.csproj
+      coverage_include: '[Heimdall.Domain]*%2c[Heimdall.Application]*%2c[Heimdall.Infrastructure]*%2c[Heimdall.Dcs]*%2c[Heimdall.EliteDangerous]*%2c[Heimdall.Squadrons]*%2c[Heimdall.WarThunder]*%2c[Heimdall.Rendering]*%2c[Heimdall.Packaging]*'
+      line_threshold: 80
+      branch_threshold: 80
+
+  windows:
+    needs: preflight
+    if: needs.preflight.outputs.publish == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Test exact runtime notice selection
+        shell: pwsh
+        run: ./tests/installer/Test-RuntimePackNotices.ps1
+      - name: Build solution and run Windows tests
+        shell: pwsh
+        run: |
+          dotnet build HEIMDALL.sln -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test tests/Heimdall.Tests/Heimdall.Tests.csproj -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project tests/Heimdall.App.Smoke/Heimdall.App.Smoke.csproj -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  inventory:
+    needs: preflight
+    if: needs.preflight.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/check_csharp_layout.py
+      - run: python3 scripts/check_documentation.py
+      - run: python3 scripts/check_theme_resources.py
+      - run: python3 scripts/check_common_migration.py --check
+      - run: python3 -m unittest discover -s tests/migration -p 'test_*.py'
+      - run: python3 -m unittest discover -s tests/ci -p 'test_*.py'
+
+  release:
+    needs: [preflight, quality, windows, inventory]
+    if: needs.preflight.outputs.publish == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Build and verify exact release artifacts
+        if: needs.preflight.outputs.publish == 'true'
+        shell: pwsh
+        run: ./scripts/Test-ApplicationRelease.ps1 -Version '${{ needs.preflight.outputs.value }}'
+      - uses: actions/upload-artifact@v7
+        if: needs.preflight.outputs.publish == 'true'
+        with:
+          name: HEIMDALL-${{ needs.preflight.outputs.tag }}-tested
+          path: release-assets/*
+          if-no-files-found: error
+      - name: Publish tested artifacts
+        if: needs.preflight.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.preflight.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: HEIMDALL ${{ needs.preflight.outputs.tag }}
+          body_path: release/RELEASE-NOTES.md
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
+          make_latest: true
+) { throw 'Invalid four-component release tag.' }
+          python scripts/check_documentation.py --version $tag.Substring(1)
+          if ($LASTEXITCODE -ne 0) { throw 'Release metadata mismatch. Merge the version manifest and notes on main before publishing; do not create tags manually.' }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "value=$($tag.Substring(1))" >> $env:GITHUB_OUTPUT
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $url = '${{ github.api_url }}/repos/${{ github.repository }}/releases/tags/' + $tag
+          try {
+            $existing = Invoke-RestMethod -Uri $url -Headers $headers
+          } catch {
+            if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
+          }
+          if ($existing) {
+            if ('${{ github.ref }}' -eq 'refs/heads/main') {
+              "publish=false" >> $env:GITHUB_OUTPUT
+              Write-Output 'This documented version is already published. No release or historical asset will be changed. Bump the version and notes together to publish another release.'
+              exit 0
+            }
+            throw 'This release already exists; historical assets will not be replaced.'
+          }
+          if ('${{ github.ref }}' -eq 'refs/heads/main') {
+            $tagUrl = '${{ github.api_url }}/repos/${{ github.repository }}/git/ref/tags/' + $tag
+            try { $existingTag = Invoke-RestMethod -Uri $tagUrl -Headers $headers }
+            catch { if ([int]$_.Exception.Response.StatusCode -ne 404) { throw } }
+            if ($existingTag) { throw 'This tag already exists; choose a new release version.' }
+          }
+          "publish=true" >> $env:GITHUB_OUTPUT
+
   quality:
     uses: ScottyMac52/shared-github-workflows/.github/workflows/reusable-dotnet-ci.yml@main
     with:
@@ -66,64 +207,23 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Resolve version and protect existing releases
-        id: version
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ('${{ github.ref }}'.StartsWith('refs/tags/')) {
-            $tag = '${{ github.ref_name }}'
-          } else {
-            if ('${{ github.ref }}' -ne 'refs/heads/main') { throw 'Release requests must be merged to main.' }
-            $version = (Get-Content release/version.json -Raw | ConvertFrom-Json).version
-            $tag = "v$version"
-          }
-          if ($tag -notmatch '^v\d+\.\d+\.\d+\.\d+$') { throw 'Invalid four-component release tag.' }
-          python scripts/check_documentation.py --version $tag.Substring(1)
-          if ($LASTEXITCODE -ne 0) { throw 'Update release/version.json and release notes for this exact tag before publishing.' }
-          "tag=$tag" >> $env:GITHUB_OUTPUT
-          "value=$($tag.Substring(1))" >> $env:GITHUB_OUTPUT
-          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
-          $url = '${{ github.api_url }}/repos/${{ github.repository }}/releases/tags/' + $tag
-          try {
-            $existing = Invoke-RestMethod -Uri $url -Headers $headers
-          } catch {
-            if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
-          }
-          if ($existing) {
-            if ('${{ github.ref }}' -eq 'refs/heads/main') {
-              "publish=false" >> $env:GITHUB_OUTPUT
-              Write-Output 'This documented version is already published. No release or historical asset will be changed. Bump the version and notes together to publish another release.'
-              exit 0
-            }
-            throw 'This release already exists; historical assets will not be replaced.'
-          }
-          if ('${{ github.ref }}' -eq 'refs/heads/main') {
-            $tagUrl = '${{ github.api_url }}/repos/${{ github.repository }}/git/ref/tags/' + $tag
-            try { $existingTag = Invoke-RestMethod -Uri $tagUrl -Headers $headers }
-            catch { if ([int]$_.Exception.Response.StatusCode -ne 404) { throw } }
-            if ($existingTag) { throw 'This tag already exists; choose a new release version.' }
-          }
-          "publish=true" >> $env:GITHUB_OUTPUT
       - name: Build and verify exact release artifacts
-        if: steps.version.outputs.publish == 'true'
+        if: needs.preflight.outputs.publish == 'true'
         shell: pwsh
-        run: ./scripts/Test-ApplicationRelease.ps1 -Version '${{ steps.version.outputs.value }}'
+        run: ./scripts/Test-ApplicationRelease.ps1 -Version '${{ needs.preflight.outputs.value }}'
       - uses: actions/upload-artifact@v7
-        if: steps.version.outputs.publish == 'true'
+        if: needs.preflight.outputs.publish == 'true'
         with:
-          name: HEIMDALL-${{ steps.version.outputs.tag }}-tested
+          name: HEIMDALL-${{ needs.preflight.outputs.tag }}-tested
           path: release-assets/*
           if-no-files-found: error
       - name: Publish tested artifacts
-        if: steps.version.outputs.publish == 'true'
+        if: needs.preflight.outputs.publish == 'true'
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
+          tag_name: ${{ needs.preflight.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: HEIMDALL ${{ steps.version.outputs.tag }}
+          name: HEIMDALL ${{ needs.preflight.outputs.tag }}
           body_path: release/RELEASE-NOTES.md
           files: release-assets/*
           fail_on_unmatched_files: true
