@@ -56,6 +56,10 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn(f"  {job}:\n    needs: preflight\n    if: needs.preflight.outputs.publish == 'true'", workflow)
         self.assertIn("needs: [preflight, quality, windows, inventory]", workflow)
         self.assertEqual(1, workflow.count("python scripts/check_documentation.py --version"))
+        for job in ("preflight", "quality", "windows", "inventory", "release"):
+            self.assertEqual(1, workflow.splitlines().count(f"  {job}:"))
+        self.assertIn(r"if ($tag -notmatch '^v\d+\.\d+\.\d+\.\d+$')", workflow)
+        self.assertNotIn("\n) {", workflow)
 
     def test_invalid_version_fails(self):
         (self.root / "release/version.json").write_text('{"version":"1.1.1"}', encoding="utf-8")
