@@ -64,6 +64,21 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn("      - release/RELEASE-NOTES.md", workflow)
         self.assertIn("$existingTag.object.sha -ne $env:GITHUB_SHA", workflow)
 
+    def test_publication_uses_verified_tag_and_built_in_token(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertEqual(1, workflow.splitlines().count("  publish:"))
+        publish = workflow.split("\n  publish:\n", 1)[1]
+        self.assertIn("needs: [preflight, release]", publish)
+        self.assertIn("actions/download-artifact@v8", publish)
+        self.assertIn('git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"', publish)
+        self.assertIn('"$actual" != "$GITHUB_SHA"', publish)
+        self.assertIn("gh api --paginate", publish)
+        self.assertIn("softprops/action-gh-release@v2", publish)
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", publish)
+        self.assertIn("overwrite_files: false", publish)
+        self.assertNotIn("target_commitish:", workflow)
+        self.assertLess(publish.index("Verify or create exact release tag"), publish.index("Publish tested artifacts"))
+
     def test_invalid_version_fails(self):
         (self.root / "release/version.json").write_text('{"version":"1.1.1"}', encoding="utf-8")
         self.assertTrue(any("four-component" in error for error in documentation.check(self.root)))

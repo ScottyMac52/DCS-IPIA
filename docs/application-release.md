@@ -6,7 +6,7 @@ The executable initializes isolated data, checks shipped hardware and native PNG
 
 ## Version and notes contract
 
-`release/version.json` and the first line of `release/RELEASE-NOTES.md` must name the same application version. The documented baseline is currently 1.3.0.0. A candidate built from a later commit with that baseline number is a CI candidate, not proof of a published v1.2.0.0 artifact; always identify its full source commit and checksums.
+`release/version.json` and the first line of `release/RELEASE-NOTES.md` must name the same application version. The documented baseline is currently 1.3.0.0. A candidate built from a later commit with that baseline number is a CI candidate, not proof of a published v1.3.0.0 artifact; always identify its full source commit and checksums.
 
 Before publishing a new version:
 
@@ -45,3 +45,7 @@ When a tag was created with mismatched version metadata and no GitHub Release or
 ## Retry a corrected release
 
 The final merge commit must not contain `[skip ci]`, including a squash-merge title copied from a development commit. GitHub ignores skip directives on manual `workflow_dispatch` events. If an unpublished tag already points to the intended corrected source, start a fresh run with `gh workflow run release.yml --ref vX.X.X.X --repo ScottyMac52/DCS-IPIA`; do not rerun an older failed run. Workflow and release-note changes also trigger release preflight on main. An existing lightweight tag is accepted on main only if its commit matches the workflow source exactly; a different or annotated tag requires explicit recovery or a tag-specific dispatch. Published releases remain protected.
+
+## Publication and retry
+
+The release build job uploads tested artifacts; the independent publish job downloads those exact artifacts, verifies (or creates) the tag at the tested commit and checks for an existing release before publication. It uses the same softprops v2 action and built-in GitHub token pattern as ProjectHopeLynden, without target_commitish and with asset replacement disabled. Only publication needs contents: write. For a failed publish job, use Re-run failed jobs on that same run while artifacts remain available; do not rebuild successful jobs. A run created before this workflow change cannot use the new job layout. For the previously tested v1.3.0.0 artifact, a maintainer may download the artifact from run 48144388912, verify its checksums and source commit against the existing tag, and publish using the authenticated CLI without rebuilding. Do not move the tag to a different commit when reusing those binaries.
