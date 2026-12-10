@@ -79,14 +79,7 @@ namespace Heimdall.Dcs
         {
             GenericHardwareLayout.Validate(hardware.Diagram);
             var physicalGuid = DcsPhysicalIdentity.FromFileName(fileName.Trim());
-            var existingPhysical = physicalGuid is { } guid
-                ? Describe(workspace).Devices.FirstOrDefault(x => (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == guid)
-                : null;
-            if (existingPhysical is null && hardware.Diagram.GenericCapabilities is not null)
-            {
-                var catalog = Hardware(workspace).Where(x => x.DeviceId != hardware.DeviceId).Append(hardware).ToArray();
-                workspace = SetSource(workspace, "config/ipia-hardware.json", JsonSerializer.Serialize(catalog));
-            }
+            workspace = PinNewGenericHardware(workspace, hardware, physicalGuid);
             workspace = Prepare(workspace);
             var state = Describe(workspace);
             ValidateFile(fileName);
@@ -121,6 +114,19 @@ namespace Heimdall.Dcs
                 workspace = DcsModulePhysicalBindingReview.Confirm(workspace, profile.Id, reviewed);
             return workspace with { Diagrams = workspace.Diagrams.Select(x => x.ProfileId == profile.Id ? x with { Instance = instance ?? role ?? (isNew ? physicalGuid?.ToString("D") : x.Instance) } : x).ToArray() };
         }
+        private static DcsEditorWorkspaceSnapshot PinNewGenericHardware(DcsEditorWorkspaceSnapshot workspace, WorkspaceHardware hardware, Guid? physicalGuid)
+        {
+            var existingPhysical = physicalGuid is { } guid
+                ? Describe(workspace).Devices.FirstOrDefault(x => (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == guid)
+                : null;
+            if (existingPhysical is null && hardware.Diagram.GenericCapabilities is not null)
+            {
+                var catalog = Hardware(workspace).Where(x => x.DeviceId != hardware.DeviceId).Append(hardware).ToArray();
+                return SetSource(workspace, "config/ipia-hardware.json", JsonSerializer.Serialize(catalog));
+            }
+            return workspace;
+        }
+
         /// <summary>Updates identity, filename, and module MFD category labels.</summary>
         /// <param name="workspace">Current staged workspace.</param>
         /// <param name="device">Selected membership.</param>
