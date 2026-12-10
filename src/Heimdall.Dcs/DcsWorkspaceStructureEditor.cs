@@ -78,7 +78,11 @@ namespace Heimdall.Dcs
             string? kneeboardSubtitle = null)
         {
             GenericHardwareLayout.Validate(hardware.Diagram);
-            if (hardware.Diagram.GenericCapabilities is not null)
+            var physicalGuid = DcsPhysicalIdentity.FromFileName(fileName.Trim());
+            var existingPhysical = physicalGuid is { } guid
+                ? Describe(workspace).Devices.FirstOrDefault(x => (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == guid)
+                : null;
+            if (existingPhysical is null && hardware.Diagram.GenericCapabilities is not null)
             {
                 var catalog = Hardware(workspace).Where(x => x.DeviceId != hardware.DeviceId).Append(hardware).ToArray();
                 workspace = SetSource(workspace, "config/ipia-hardware.json", JsonSerializer.Serialize(catalog));
@@ -88,7 +92,6 @@ namespace Heimdall.Dcs
             ValidateFile(fileName);
             instance = Optional(instance);
             role = Optional(role);
-            var physicalGuid = DcsPhysicalIdentity.FromFileName(fileName.Trim());
             var identity = instance ?? role ?? physicalGuid?.ToString("D");
             var profile = FindExistingProfile(workspace, state, hardware, physicalGuid, identity);
             if (profile is not null && state.Devices.Any(x => x.ProfileId == profile.Id && x.Layer == layer))
@@ -459,8 +462,15 @@ namespace Heimdall.Dcs
         }
         private static DcsDeviceProfile? FindExistingProfile(DcsEditorWorkspaceSnapshot workspace, DcsWorkspaceManagement state, WorkspaceHardware hardware, Guid? physicalGuid, string? identity)
         {
-            return workspace.Configuration.Profiles.FirstOrDefault(x => x.DeviceId == hardware.DeviceId &&
-                (physicalGuid is not null ? state.Devices.Any(d => d.ProfileId == x.Id && (d.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(d.FileName)) == physicalGuid) : x.Instance == identity));
+            if (physicalGuid is { } guid)
+            {
+                var ids = state.Devices.Where(d => (d.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(d.FileName)) == guid)
+                    .Select(d => d.ProfileId).Distinct().ToArray();
+                if (ids.Length > 1)
+                    throw new InvalidOperationException("This physical controller has conflicting imported profiles. Resolve the existing associations before adding it.");
+                return ids.Length == 0 ? null : workspace.Configuration.Profiles.Single(x => x.Id == ids[0]);
+            }
+            return workspace.Configuration.Profiles.FirstOrDefault(x => x.DeviceId == hardware.DeviceId && x.Instance == identity);
         }
         private static DcsEditorWorkspaceSnapshot Prepare(DcsEditorWorkspaceSnapshot workspace)
         {

@@ -513,12 +513,21 @@ namespace Heimdall.App.Features.Devices
                 StatusMessage.Text = "This physical device already belongs to the selected scope.";
                 return;
             }
-            if (!StageEdit(workspace =>
-                DcsInventoryHardwareAuthoring.Add(PinInventoryHardware(workspace, hardware), choice, _layer, hardware))) return;
+            if (!StageEdit(workspace => AddInventoryMembership(workspace, choice, hardware))) return;
 
             SelectDevice(choice.FileName);
             AdvancedProperties.IsExpanded = false;
             StatusMessage.Text = "Inventory unit added and staged. Save to database to keep it, or Discard draft.";
+        }
+
+        private DcsEditorWorkspaceSnapshot AddInventoryMembership(DcsEditorWorkspaceSnapshot workspace,
+            InventoryHardwareChoice choice, WorkspaceHardware hardware)
+        {
+            var existing = DcsWorkspaceStructureEditor.Describe(workspace).Devices.FirstOrDefault(x =>
+                (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == choice.Instance.PhysicalGuid);
+            // Adding a second scope must not replace the imported profile's pinned hardware or artwork.
+            return DcsInventoryHardwareAuthoring.Add(existing is null ? PinInventoryHardware(workspace, hardware) : workspace,
+                choice, _layer, hardware);
         }
 
         private void InventoryUnitSelected(object sender, SelectionChangedEventArgs e)
