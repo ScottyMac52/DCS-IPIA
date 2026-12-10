@@ -66,11 +66,16 @@ namespace Heimdall.App.Smoke
                 Require(JsonSerializer.Serialize(window.DcsContext.Working) == before && devices.Items.Count == count &&
                     !window.Session.HasPendingChanges, "A rejected device addition changed the workspace.");
                 Require(((Expander)view.FindName("DeviceSettings")).IsExpanded, "Rejected native settings remained hidden.");
+                var available = (ItemsControl)view.FindName("AvailableDeviceRows");
+                Require(available.Items.Count == 1, "The unassigned device was missing from the available list.");
                 var drawingChoices = (ComboBox)view.FindName("InventoryDrawing");
                 Require(drawingChoices.SelectedItem is WorkspaceHardware fallback && fallback.Diagram.GenericCapabilities is not null &&
                     drawingChoices.Items.Cast<WorkspaceHardware>().Any(x => x.DeviceId == "tm-sol-r-ava-r-pov"),
                     "The inventory flow did not default to generic controls while offering compatible SOL-R artwork.");
-                ((Button)view.FindName("AddInventoryUnitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Wait(window, () => ThemeControlSmoke.Children(available).OfType<Button>().Any(x => Equals(x.Tag, choice)));
+                ThemeControlSmoke.Children(available).OfType<Button>().Single(x => Equals(x.Tag, choice))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(available.Items.Count == 0, "An assigned device remained in the available list.");
                 Require(devices.Items.Count == count + 1 && devices.SelectedItem is DcsWorkspaceDevice added &&
                     added.PhysicalGuid == choice.Instance.PhysicalGuid && added.FileName == choice.FileName,
                     "The inventory addition was not visible and selected in the module list.");

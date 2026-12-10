@@ -14,8 +14,8 @@
             <WrapPanel Margin="0,8,0,0">
                 <TextBlock Text="Scope:" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource AppLabel}"/>
                 <ComboBox x:Name="DevicesScope" Width="140" Margin="0,0,12,0" SelectionChanged="ScopeChanged" Style="{StaticResource AppComboBox}" >
-                    <ComboBoxItem Content="Module"/>
-                    <ComboBoxItem Content="Module UI Layer"/>
+                    <ComboBoxItem Content="Aircraft"/>
+                    <ComboBoxItem Content="UI Layer"/>
                 </ComboBox>
                 <pres:ActionBar IsFeatureActions="True" Visibility="Collapsed" Margin="12,0,0,0">
                     <Button Content="Load built-in hardware" Click="LoadHardwareClicked" Style="{StaticResource ActionButton}"/>
@@ -38,14 +38,46 @@
             <Border Grid.Column="0" Margin="4,0,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                    <TextBlock Text="Profile devices" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Text="Add from global devices" Style="{StaticResource SectionTitle}" Margin="0,8,0,0"/>
-                    <TextBlock Text="Global devices · managed in Devices…" Style="{StaticResource AppLabel}"/>
-                    <ComboBox x:Name="InventoryUnits" DisplayMemberPath="Title" SelectionChanged="InventoryUnitSelected" Margin="0,4,0,8" Style="{StaticResource AppComboBox}"/>
-                    <Button x:Name="AddInventoryUnitButton" Content="Add to aircraft" IsEnabled="False" Click="AddInventoryClicked" Padding="8,4" Margin="0,4,0,6" Style="{StaticResource ActionButton}"/>
-                    <TextBlock x:Name="InventoryMembership" Text="Choose a global device to add." TextWrapping="Wrap" Style="{StaticResource AppLabel}"/>
-                    <TextBlock Text="Compatible preferred artwork or generic controls are used. Existing assignments are retained." TextWrapping="Wrap" Style="{StaticResource AppLabel}"/>
-                    <TextBlock Text="Selected profile device" Style="{StaticResource SectionTitle}" Margin="0,16,0,4"/>
+                    <TextBlock Text="Assigned devices" Style="{StaticResource SectionTitle}"/>
+                    <ItemsControl x:Name="AssignedDeviceRows" ItemsSource="{Binding ItemsSource, ElementName=ManagedDevices}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Content="Properties" Tag="{Binding}" Click="DevicePropertiesClicked" Margin="4,0" Style="{StaticResource ActionButton}"/>
+                                    <Button Grid.Column="2" Content="Remove" Tag="{Binding}" Click="RemoveAssignedClicked" Style="{StaticResource ActionButton}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="Available devices" Style="{StaticResource SectionTitle}" Margin="0,16,0,4"/>
+                    <ItemsControl x:Name="AvailableDeviceRows">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Content="Add" Tag="{Binding}" Click="AddAvailableClicked" Margin="4,0,0,0" Style="{StaticResource ActionButton}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="AvailableEmpty" Text="No available connected devices. Manage hardware in Devices for all games." TextWrapping="Wrap" Style="{StaticResource AppLabel}"/>
+                    <TextBlock x:Name="StatusMessage" TextWrapping="Wrap" Margin="0,12,0,0" Style="{StaticResource AppLabel}"/>
+                    <ComboBox x:Name="InventoryUnits" Visibility="Collapsed" DisplayMemberPath="Title" SelectionChanged="InventoryUnitSelected"/>
+                    <Button x:Name="AddInventoryUnitButton" Visibility="Collapsed" IsEnabled="False" Click="AddInventoryClicked"/>
+                    <TextBlock x:Name="InventoryMembership" Visibility="Collapsed"/>
+                    <Expander x:Name="AdvancedProperties" Header="Selected device properties" Margin="0,16,0,0" IsEnabled="False">
+                    <StackPanel>
+                    <TextBlock x:Name="SelectedDeviceTitle" Style="{StaticResource SectionTitle}" TextWrapping="Wrap"/>
                     <Expander Header="Replace physical controller (advanced)"><GroupBox Header="Physical controller" Style="{StaticResource DeviceSetupSection}"><StackPanel>
 <Button x:Name="UnlinkPhysicalButton" Content="Unlink physical controller…" Click="UnlinkPhysicalClicked" Style="{StaticResource ActionButton}"/>
                         <ComboBox x:Name="DetectedDevice" DisplayMemberPath="Title" SelectionChanged="DetectedDeviceChanged" Margin="0,4,0,10" Style="{StaticResource AppComboBox}"/>
@@ -97,12 +129,12 @@
                     </StackPanel></Expander>
                         <pres:ActionBar Margin="0,8,0,0">
                             <Button Content="Update" Click="UpdateDeviceClicked" Style="{StaticResource ActionButton}"/>
-                            <Button Content="Remove" Click="RemoveDeviceClicked" Style="{StaticResource ActionButton}"/>
                             <Button Content="Clear assignments" Click="ClearDeviceAssignmentsClicked" Style="{StaticResource ActionButton}"/>
                             <Button x:Name="AddSharedHardwareButton" Content="Add shared hardware" Click="AddDeviceClicked" Style="{StaticResource ActionButton}"/>
                             <Button Content="Rebind physical unit…" Click="RebindDeviceClicked" Style="{StaticResource ActionButton}"/>
                         </pres:ActionBar>
-                        <TextBlock x:Name="StatusMessage" TextWrapping="Wrap" Margin="0,12,0,0" Style="{StaticResource AppLabel}"/>
+                    </StackPanel>
+                    </Expander>
                 </StackPanel>
                 </ScrollViewer>
             </Border>

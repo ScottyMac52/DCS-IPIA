@@ -119,6 +119,9 @@ namespace Heimdall.App.Features.Devices
         {
             if (_context?.Working is null || ManagedDevices.SelectedItem is not DcsWorkspaceDevice device)
             {
+                AdvancedProperties.IsExpanded = false;
+                AdvancedProperties.IsEnabled = false;
+                SelectedDeviceTitle.Text = "";
                 ControllerPreview.Clear();
                 ManagedFileName.Text = "";
                 ManagedInstance.Text = "";
@@ -129,6 +132,11 @@ namespace Heimdall.App.Features.Devices
                 return;
             }
 
+            AdvancedProperties.IsEnabled = true;
+            SelectedDeviceTitle.Text = device.Title;
+            var inventoryGuid = device.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(device.FileName);
+            InventoryUnits.SelectedItem = InventoryUnits.Items.Cast<InventoryHardwareChoice>()
+                .FirstOrDefault(x => x.Instance.PhysicalGuid == inventoryGuid);
             var profile = _context.Working.Configuration.Profiles.Single(x => x.Id == device.ProfileId);
             ManagedHardware.SelectedItem = (ManagedHardware.ItemsSource as IEnumerable<WorkspaceHardware>)?
                 .FirstOrDefault(x => x.DeviceId == profile.DeviceId);
@@ -281,6 +289,8 @@ namespace Heimdall.App.Features.Devices
         private void NewDeviceClicked(object sender, RoutedEventArgs e)
         {
             ManagedDevices.SelectedItem = null;
+            AdvancedProperties.IsEnabled = true;
+            AdvancedProperties.IsExpanded = true;
             DeviceSettings.IsExpanded = true;
             ManagedFileName.Text = "";
             ManagedInstance.Text = "";
@@ -309,6 +319,8 @@ namespace Heimdall.App.Features.Devices
                     _layer == AssignmentLayer.Module ? ManagedKneeboardTitle.Text : null,
                     _layer == AssignmentLayer.Module ? ManagedKneeboardSubtitle.Text : null)))
             {
+                AdvancedProperties.IsEnabled = true;
+                AdvancedProperties.IsExpanded = true;
                 DeviceSettings.IsExpanded = true;
                 return;
             }
@@ -505,6 +517,7 @@ namespace Heimdall.App.Features.Devices
                 DcsInventoryHardwareAuthoring.Add(PinInventoryHardware(workspace, hardware), choice, _layer, hardware))) return;
 
             SelectDevice(choice.FileName);
+            AdvancedProperties.IsExpanded = false;
             StatusMessage.Text = "Inventory unit added and staged. Save to database to keep it, or Discard draft.";
         }
 
@@ -540,6 +553,33 @@ namespace Heimdall.App.Features.Devices
             AddInventoryUnitButton.IsEnabled = _context?.Working is not null && choice is not null && !assigned;
             InventoryMembership.Text = choice is null ? "Choose a global device to add." :
                 assigned ? "Already assigned to this " + scope + "." : "Available to add to this " + scope + ".";
+            if (AvailableDeviceRows is null || AvailableEmpty is null) return;
+            var available = InventoryUnits.Items.Cast<InventoryHardwareChoice>()
+                .Where(x => !IsAssignedToScope(x)).ToArray();
+            AvailableDeviceRows.ItemsSource = available;
+            AvailableEmpty.Visibility = available.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void AddAvailableClicked(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: InventoryHardwareChoice choice }) return;
+            InventoryUnits.SelectedItem = choice;
+            AddInventoryClicked(sender, e);
+        }
+
+        private void DevicePropertiesClicked(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: DcsWorkspaceDevice device }) return;
+            ManagedDevices.SelectedItem = device;
+            AdvancedProperties.IsExpanded = true;
+            AdvancedProperties.BringIntoView();
+        }
+
+        private void RemoveAssignedClicked(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: DcsWorkspaceDevice device }) return;
+            ManagedDevices.SelectedItem = device;
+            RemoveDeviceClicked(sender, e);
         }
 
         private DcsEditorWorkspaceSnapshot PinInventoryHardware(DcsEditorWorkspaceSnapshot workspace, WorkspaceHardware hardware)
