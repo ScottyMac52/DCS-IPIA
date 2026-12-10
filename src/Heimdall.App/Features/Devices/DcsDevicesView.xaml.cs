@@ -544,7 +544,7 @@ namespace Heimdall.App.Features.Devices
 
             if (InventoryDrawing.SelectedItem is not WorkspaceHardware hardware)
             {
-                StatusMessage.Text = "Choose a drawing for this unit, or explicitly choose generic controls without artwork.";
+                StatusMessage.Text = "The saved drawing is unavailable or does not match the controller. Review its drawing in global Devices before adding it.";
                 return;
             }
             if (_context.DeviceDiscovery is InventoryDeviceDiscovery discovery &&
@@ -588,7 +588,7 @@ namespace Heimdall.App.Features.Devices
             var drawings = DcsInventoryHardwareAuthoring.Drawings(_inventoryHardware, choice);
             InventoryDrawing.ItemsSource = new[] { generic }.Concat(drawings).ToArray();
             InventoryDrawing.SelectedItem = choice.Instance.PreferredHardwareId is { } preferred
-                ? InventoryDrawing.Items.Cast<WorkspaceHardware>().FirstOrDefault(x => x.DeviceId == preferred) ?? generic
+                ? InventoryDrawing.Items.Cast<WorkspaceHardware>().FirstOrDefault(x => x.DeviceId == preferred)
                 : generic;
             RefreshInventoryMembership();
         }
@@ -618,6 +618,10 @@ namespace Heimdall.App.Features.Devices
         {
             if (sender is not Button { Tag: InventoryHardwareChoice choice }) return;
             InventoryUnits.SelectedItem = choice;
+            // SelectionChanged does not fire when this unit was already selected.
+            // Resolve the global preference again before creating a new membership.
+            InventoryUnitSelected(InventoryUnits, e as SelectionChangedEventArgs ??
+                new SelectionChangedEventArgs(ComboBox.SelectionChangedEvent, Array.Empty<object>(), Array.Empty<object>()));
             AddInventoryClicked(sender, e);
         }
 
