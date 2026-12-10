@@ -69,9 +69,6 @@ namespace Heimdall.App.Smoke
                 var available = (ItemsControl)view.FindName("AvailableDeviceRows");
                 Require(available.Items.Count == 1, "The unassigned device was missing from the available list.");
                 var drawingChoices = (ComboBox)view.FindName("InventoryDrawing");
-                Require(drawingChoices.SelectedItem is WorkspaceHardware fallback && fallback.Diagram.GenericCapabilities is not null &&
-                    drawingChoices.Items.Cast<WorkspaceHardware>().Any(x => x.DeviceId == "tm-sol-r-ava-r-pov"),
-                    "The inventory flow did not default to generic controls while offering compatible SOL-R artwork.");
                 Wait(window, () => ThemeControlSmoke.Children(available).OfType<Button>().Any(x => Equals(x.Tag, choice)));
                 ThemeControlSmoke.Children(available).OfType<Button>().Single(x => Equals(x.Tag, choice))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -88,6 +85,11 @@ namespace Heimdall.App.Smoke
                     JsonSerializer.Serialize(window.DcsContext.Working) == staged && devices.Items.Count == count + 1,
                     "Duplicate inventory addition reported success or changed the draft.");
                 var addedId = ((DcsWorkspaceDevice)devices.SelectedItem).ProfileId;
+                Require(drawingChoices.SelectedItem is WorkspaceHardware fallback && fallback.Diagram.GenericCapabilities is not null &&
+                    drawingChoices.Items.Cast<WorkspaceHardware>().Any(x => x.DeviceId == "tm-sol-r-ava-r-pov"),
+                    "The inventory flow did not default to generic controls while offering compatible SOL-R artwork.");
+                Require(window.DcsContext.Working!.Diagrams.Single(x => x.ProfileId == addedId).GenericCapabilities is not null,
+                    "The added inventory unit did not retain its generic controls.");
                 ((Button)view.FindName("UnlinkDrawingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 drawingChoices.SelectedItem = drawingChoices.Items.Cast<WorkspaceHardware>().Single(x => x.DeviceId == "tm-sol-r-ava-r-pov");
                 // Direct event invocation need not install a dispatcher synchronization context.
