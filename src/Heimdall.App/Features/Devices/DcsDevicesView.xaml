@@ -38,15 +38,18 @@
             <Border Grid.Column="0" Margin="4,0,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                    <TextBlock Text="Controller setup" Style="{StaticResource SectionTitle}"/>
+                    <TextBlock Text="Profile devices" Style="{StaticResource SectionTitle}"/>
+                    <TextBlock Text="Add from global devices" Style="{StaticResource SectionTitle}" Margin="0,8,0,0"/>
+                    <TextBlock Text="Global devices · managed in Devices…" Style="{StaticResource AppLabel}"/>
+                    <ComboBox x:Name="InventoryUnits" DisplayMemberPath="Title" SelectionChanged="InventoryUnitSelected" Margin="0,4,0,8" Style="{StaticResource AppComboBox}"/>
+                    <Button x:Name="AddInventoryUnitButton" Content="Add to aircraft" IsEnabled="False" Click="AddInventoryClicked" Padding="8,4" Margin="0,4,0,6" Style="{StaticResource ActionButton}"/>
+                    <TextBlock x:Name="InventoryMembership" Text="Choose a global device to add." TextWrapping="Wrap" Style="{StaticResource AppLabel}"/>
+                    <TextBlock Text="Compatible preferred artwork or generic controls are used. Existing assignments are retained." TextWrapping="Wrap" Style="{StaticResource AppLabel}"/>
+                    <TextBlock Text="Selected profile device" Style="{StaticResource SectionTitle}" Margin="0,16,0,4"/>
                     <Expander Header="Replace physical controller (advanced)"><GroupBox Header="Physical controller" Style="{StaticResource DeviceSetupSection}"><StackPanel>
 <Button x:Name="UnlinkPhysicalButton" Content="Unlink physical controller…" Click="UnlinkPhysicalClicked" Style="{StaticResource ActionButton}"/>
                         <ComboBox x:Name="DetectedDevice" DisplayMemberPath="Title" SelectionChanged="DetectedDeviceChanged" Margin="0,4,0,10" Style="{StaticResource AppComboBox}"/>
 </StackPanel></GroupBox></Expander>
-                    <TextBlock Text="Connected devices · managed in Devices…" Style="{StaticResource AppLabel}"/>
-                    <ComboBox x:Name="InventoryUnits" DisplayMemberPath="Title" SelectionChanged="InventoryUnitSelected" Margin="0,4,0,8" Style="{StaticResource AppComboBox}"/>
-                    <Button x:Name="AddInventoryUnitButton" Content="Use selected device in this game" Click="AddInventoryClicked" Padding="8,4" Margin="0,4,0,6" Style="{StaticResource ActionButton}"/>
-                    <TextBlock Text="The shared name and drawing are used automatically. Existing offline assignments are retained." TextWrapping="Wrap" Style="{StaticResource AppLabel}"/>
                     <Expander Header="Drawing override for this game (advanced)"><StackPanel>
                     <TextBlock Text="Drawing for this inventory unit" Style="{StaticResource AppLabel}"/>
                     <ComboBox x:Name="InventoryDrawing" DisplayMemberPath="Title" Margin="0,4,0,8" Style="{StaticResource AppComboBox}"/>

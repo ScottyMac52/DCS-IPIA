@@ -107,6 +107,7 @@ namespace Heimdall.App.Features.Devices
             // Refresh details explicitly rather than depending on SelectionChanged.
             RefreshSelectedDevice();
             StatusText.Text = $"{devices.Length} devices in {_layer}";
+            RefreshInventoryMembership();
         }
 
         private void ManagedDeviceSelected(object sender, SelectionChangedEventArgs e)
@@ -456,16 +457,19 @@ namespace Heimdall.App.Features.Devices
                 var choices = DcsInventoryHardwareAuthoring.Choices(await _context.Inventory.ReadSnapshotAsync());
                 if (_context.DeviceDiscovery is InventoryDeviceDiscovery)
                 {
-                    var connected = _context.DeviceDiscovery.Discover().Select(x => x.PhysicalGuid).ToHashSet();
+                    var connected = ((InventoryDeviceDiscovery)_context.DeviceDiscovery).Current.Select(x => x.PhysicalGuid).ToHashSet();
                     choices = choices.Where(x => connected.Contains(x.Instance.PhysicalGuid)).ToArray();
                 }
                 _inventorySources = await DcsModuleWorkspaceLoader.LoadHardwareAsync(BundledSharedCatalog.Root);
                 _inventoryHardware = EditionAccess.Hardware(JsonSerializer.Deserialize<WorkspaceHardware[]>(
                     _inventorySources["config/ipia-hardware.json"]) ?? [], EditionAccess.Training(_context)).ToArray();
-                InventoryUnits.ItemsSource = choices.Where(choice => EditionAccess.Policy.HasPremium ||
+                var selectedGuid = (InventoryUnits.SelectedItem as InventoryHardwareChoice)?.Instance.PhysicalGuid;
+                var eligible = choices.Where(choice => EditionAccess.Policy.HasPremium ||
                     _context.DeviceDiscovery is InventoryDeviceDiscovery && choice.Instance.PreferredHardwareId is { } preferred &&
                     EditionAccess.Policy.AllowsHardware(preferred)).ToArray();
-                if (InventoryUnits.Items.Count > 0) InventoryUnits.SelectedIndex = 0;
+                InventoryUnits.ItemsSource = eligible;
+                InventoryUnits.SelectedItem = eligible.FirstOrDefault(x => x.Instance.PhysicalGuid == selectedGuid);
+                RefreshInventoryMembership();
             }
             catch (Exception ex)
             {
@@ -486,10 +490,15 @@ namespace Heimdall.App.Features.Devices
                 StatusMessage.Text = "Choose a drawing for this unit, or explicitly choose generic controls without artwork.";
                 return;
             }
-            if (_context.DeviceDiscovery is InventoryDeviceDiscovery &&
-                !_context.DeviceDiscovery.Discover().Any(x => x.PhysicalGuid == choice.Instance.PhysicalGuid))
+            if (_context.DeviceDiscovery is InventoryDeviceDiscovery discovery &&
+                !discovery.Current.Any(x => x.PhysicalGuid == choice.Instance.PhysicalGuid))
             {
                 StatusMessage.Text = "This controller is offline. Reconnect it before adding it to this game.";
+                return;
+            }
+            if (IsAssignedToScope(choice))
+            {
+                StatusMessage.Text = "This physical device already belongs to the selected scope.";
                 return;
             }
             if (!StageEdit(workspace =>
@@ -501,13 +510,36 @@ namespace Heimdall.App.Features.Devices
 
         private void InventoryUnitSelected(object sender, SelectionChangedEventArgs e)
         {
-            if (InventoryDrawing is null || InventoryUnits.SelectedItem is not InventoryHardwareChoice choice) return;
+            if (InventoryDrawing is null) return;
+            if (InventoryUnits.SelectedItem is not InventoryHardwareChoice choice)
+            {
+                InventoryDrawing.ItemsSource = null;
+                RefreshInventoryMembership();
+                return;
+            }
             var generic = GenericHardwareLayout.Create(choice.Definition) with { Label = "Generic controls (no artwork)" };
             var drawings = DcsInventoryHardwareAuthoring.Drawings(_inventoryHardware, choice);
             InventoryDrawing.ItemsSource = new[] { generic }.Concat(drawings).ToArray();
             InventoryDrawing.SelectedItem = choice.Instance.PreferredHardwareId is { } preferred
                 ? InventoryDrawing.Items.Cast<WorkspaceHardware>().FirstOrDefault(x => x.DeviceId == preferred) ?? generic
-                : _context?.DeviceDiscovery is InventoryDeviceDiscovery || drawings.Count == 0 ? generic : null;
+                : generic;
+            RefreshInventoryMembership();
+        }
+
+        private bool IsAssignedToScope(InventoryHardwareChoice choice) =>
+            _context?.Working is { } workspace && DcsWorkspaceStructureEditor.Describe(workspace).Devices.Any(x =>
+                x.Layer == _layer && (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == choice.Instance.PhysicalGuid);
+
+        private void RefreshInventoryMembership()
+        {
+            if (InventoryMembership is null || AddInventoryUnitButton is null) return;
+            var scope = _layer == AssignmentLayer.Module ? "aircraft" : "UI Layer";
+            AddInventoryUnitButton.Content = "Add to " + scope;
+            var choice = InventoryUnits.SelectedItem as InventoryHardwareChoice;
+            var assigned = choice is not null && IsAssignedToScope(choice);
+            AddInventoryUnitButton.IsEnabled = _context?.Working is not null && choice is not null && !assigned;
+            InventoryMembership.Text = choice is null ? "Choose a global device to add." :
+                assigned ? "Already assigned to this " + scope + "." : "Available to add to this " + scope + ".";
         }
 
         private DcsEditorWorkspaceSnapshot PinInventoryHardware(DcsEditorWorkspaceSnapshot workspace, WorkspaceHardware hardware)

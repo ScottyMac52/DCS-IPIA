@@ -49,6 +49,7 @@ namespace Heimdall.App.Smoke
                 var view = WorkspaceUi.Navigate(window, "Devices");
                 var choices = (ComboBox)view.FindName("InventoryUnits");
                 Wait(window, () => choices.Items.Count == 1);
+                Require(choices.SelectedIndex == -1, "The inventory silently selected a physical unit.");
                 choices.SelectedIndex = 0;
                 var choice = (InventoryHardwareChoice)choices.SelectedItem;
                 var devices = (DataGrid)view.FindName("ManagedDevices");
@@ -66,12 +67,9 @@ namespace Heimdall.App.Smoke
                     !window.Session.HasPendingChanges, "A rejected device addition changed the workspace.");
                 Require(((Expander)view.FindName("DeviceSettings")).IsExpanded, "Rejected native settings remained hidden.");
                 var drawingChoices = (ComboBox)view.FindName("InventoryDrawing");
-                Require(drawingChoices.SelectedItem is null && drawingChoices.Items.Cast<WorkspaceHardware>().Any(x => x.DeviceId == "tm-sol-r-ava-r-pov"),
-                    "The inventory flow did not offer explicit compatible SOL-R artwork.");
-                ((Button)view.FindName("AddInventoryUnitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Require(devices.Items.Count == count && status.Text.StartsWith("Choose a drawing", StringComparison.Ordinal),
-                    "The inventory flow silently chose generic controls instead of requiring a drawing choice.");
-                drawingChoices.SelectedItem = drawingChoices.Items.Cast<WorkspaceHardware>().Single(x => x.Diagram.GenericCapabilities is not null);
+                Require(drawingChoices.SelectedItem is WorkspaceHardware fallback && fallback.Diagram.GenericCapabilities is not null &&
+                    drawingChoices.Items.Cast<WorkspaceHardware>().Any(x => x.DeviceId == "tm-sol-r-ava-r-pov"),
+                    "The inventory flow did not default to generic controls while offering compatible SOL-R artwork.");
                 ((Button)view.FindName("AddInventoryUnitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(devices.Items.Count == count + 1 && devices.SelectedItem is DcsWorkspaceDevice added &&
                     added.PhysicalGuid == choice.Instance.PhysicalGuid && added.FileName == choice.FileName,
@@ -80,7 +78,8 @@ namespace Heimdall.App.Smoke
                     "The valid inventory addition did not report a staged change.");
                 var staged = JsonSerializer.Serialize(window.DcsContext.Working);
                 ((Button)view.FindName("AddInventoryUnitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Require(status.Text.Contains("already belongs", StringComparison.Ordinal) &&
+                Require(!((Button)view.FindName("AddInventoryUnitButton")).IsEnabled &&
+                    ((TextBlock)view.FindName("InventoryMembership")).Text.Contains("Already assigned", StringComparison.Ordinal) &&
                     JsonSerializer.Serialize(window.DcsContext.Working) == staged && devices.Items.Count == count + 1,
                     "Duplicate inventory addition reported success or changed the draft.");
                 var addedId = ((DcsWorkspaceDevice)devices.SelectedItem).ProfileId;
