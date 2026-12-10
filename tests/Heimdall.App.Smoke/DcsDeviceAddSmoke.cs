@@ -105,6 +105,7 @@ namespace Heimdall.App.Smoke
                     status.Text.StartsWith("Artwork was not applied", StringComparison.Ordinal));
                 Require(window.DcsContext.Working!.Diagrams.Single(x => x.ProfileId == addedId).Svg.Contains("data:image/", StringComparison.Ordinal),
                     "Applying bundled SOL-R artwork to the existing generic unit failed: " + status.Text);
+                VerifyKneeboardStaging(view, window);
                 var save = StartSave(window);
                 Wait(window, () => save.IsCompleted);
                 save.GetAwaiter().GetResult();
@@ -118,6 +119,11 @@ namespace Heimdall.App.Smoke
                 var memberships = ((DataGrid)reopened.FindName("ManagedDevices")).Items.Cast<DcsWorkspaceDevice>().ToArray();
                 Require(memberships.Length == count + 1 && memberships.Any(x => x.PhysicalGuid == choice.Instance.PhysicalGuid),
                     "The saved inventory device disappeared after reopening from SQLite.");
+                var reopenedDevices = (DataGrid)reopened.FindName("ManagedDevices");
+                reopenedDevices.SelectedItem = memberships.Single(x => x.ProfileId == addedId);
+                Require(((TextBox)reopened.FindName("ManagedKneeboardTitle")).Text == "SOL-R regression title" &&
+                    ((TextBox)reopened.FindName("ManagedKneeboardSubtitle")).Text == "SOL-R regression subtitle",
+                    "Automatically staged kneeboard text disappeared after reopening from SQLite.");
                 Require(persisted.Diagrams.Single(x => x.ProfileId == addedId).CustomMapping is not null,
                     "The selected SOL-R artwork disappeared after reopening from SQLite.");
             }
@@ -130,6 +136,23 @@ namespace Heimdall.App.Smoke
         }
         #endregion END Public
         #region BEGIN private helpers
+        private static void VerifyKneeboardStaging(FrameworkElement view, DcsModuleWorkspaceWindow window)
+        {
+            var title = (TextBox)view.FindName("ManagedKneeboardTitle");
+            var subtitle = (TextBox)view.FindName("ManagedKneeboardSubtitle");
+            title.Text = "SOL-R regression title";
+            title.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(
+                System.Windows.Input.Keyboard.PrimaryDevice, Environment.TickCount, title, subtitle)
+                { RoutedEvent = System.Windows.Input.Keyboard.LostKeyboardFocusEvent });
+            subtitle.Text = "SOL-R regression subtitle";
+            subtitle.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(
+                System.Windows.Input.Keyboard.PrimaryDevice, Environment.TickCount, subtitle, title)
+                { RoutedEvent = System.Windows.Input.Keyboard.LostKeyboardFocusEvent });
+            var source = window.DcsContext.Working!.Sources!["config/kneeboard.json"];
+            Require(source.Contains("SOL-R regression title", StringComparison.Ordinal) &&
+                source.Contains("SOL-R regression subtitle", StringComparison.Ordinal),
+                "Kneeboard text was not automatically staged without an Update click.");
+        }
         private static Task<Heimdall.Application.Games.WorkspaceOperationResult> StartSave(DcsModuleWorkspaceWindow window)
         {
             var previous = SynchronizationContext.Current;
