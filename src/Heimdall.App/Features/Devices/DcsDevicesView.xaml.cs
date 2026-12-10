@@ -534,7 +534,7 @@ namespace Heimdall.App.Features.Devices
             }
         }
 
-        private void AddInventoryClicked(object sender, RoutedEventArgs e)
+        private async void AddInventoryClicked(object sender, RoutedEventArgs e)
         {
             if (_context is null || InventoryUnits.SelectedItem is not InventoryHardwareChoice choice)
             {
@@ -558,11 +558,45 @@ namespace Heimdall.App.Features.Devices
                 StatusMessage.Text = "This physical device already belongs to the selected scope.";
                 return;
             }
-            if (!StageEdit(workspace => AddInventoryMembership(workspace, choice, hardware))) return;
+            if (!await StageInventoryAdditionAsync(choice, hardware)) return;
 
             SelectDevice(choice.FileName);
             AdvancedProperties.IsExpanded = false;
             StatusMessage.Text = "Inventory unit added and staged. Save to database to keep it, or Discard draft.";
+        }
+
+        private async Task<bool> StageInventoryAdditionAsync(InventoryHardwareChoice choice, WorkspaceHardware hardware)
+        {
+            if (DcsInputKey.SamePhysicalInputs(hardware.Diagram.Controls.Select(c => c.InputKey), choice.Definition.Capabilities.DcsKeys))
+                return StageEdit(workspace => AddInventoryMembership(workspace, choice, hardware));
+            var version = _context!.ContentVersion;
+            var layer = _layer;
+            try
+            {
+                var path = Path.ChangeExtension(hardware.Diagram.Path.Replace("/svg/", "/drawio/", StringComparison.Ordinal), ".drawio").Replace('\\', '/');
+                var source = await BundledSharedCatalog.ReadTextAsync(path);
+                return await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_context.ContentVersion != version || _layer != layer)
+                        throw new InvalidOperationException("Workspace changed while artwork was loading. Add the device again.");
+                    return StageEdit(workspace => AddInventoryWithArtwork(workspace, choice, hardware, source));
+                });
+            }
+            catch (Exception ex)
+            {
+                StatusMessage.Text = "Device was not added: " + ex.Message;
+                return false;
+            }
+        }
+
+        private DcsEditorWorkspaceSnapshot AddInventoryWithArtwork(DcsEditorWorkspaceSnapshot workspace,
+            InventoryHardwareChoice choice, WorkspaceHardware hardware, string source)
+        {
+            var existing = DcsWorkspaceStructureEditor.Describe(workspace).Devices.FirstOrDefault(x => x.PhysicalGuid == choice.Instance.PhysicalGuid);
+            var added = AddInventoryMembership(workspace, choice, GenericHardwareLayout.Create(choice.Definition));
+            if (existing is not null) return added;
+            var profile = DcsWorkspaceStructureEditor.Describe(added).Devices.Single(x => x.PhysicalGuid == choice.Instance.PhysicalGuid && x.Layer == _layer);
+            return DcsInventoryHardwareAuthoring.ApplyDrawing(added, profile.ProfileId, choice, hardware, source);
         }
 
         private DcsEditorWorkspaceSnapshot AddInventoryMembership(DcsEditorWorkspaceSnapshot workspace,
@@ -584,13 +618,18 @@ namespace Heimdall.App.Features.Devices
                 RefreshInventoryMembership();
                 return;
             }
+            RefreshInventoryDrawing(choice);
+            RefreshInventoryMembership();
+        }
+
+        private void RefreshInventoryDrawing(InventoryHardwareChoice choice)
+        {
             var generic = GenericHardwareLayout.Create(choice.Definition) with { Label = "Generic controls (no artwork)" };
             var drawings = DcsInventoryHardwareAuthoring.Drawings(_inventoryHardware, choice);
             InventoryDrawing.ItemsSource = new[] { generic }.Concat(drawings).ToArray();
             InventoryDrawing.SelectedItem = choice.Instance.PreferredHardwareId is { } preferred
                 ? InventoryDrawing.Items.Cast<WorkspaceHardware>().FirstOrDefault(x => x.DeviceId == preferred)
                 : generic;
-            RefreshInventoryMembership();
         }
 
         private bool IsAssignedToScope(InventoryHardwareChoice choice) =>
@@ -618,10 +657,7 @@ namespace Heimdall.App.Features.Devices
         {
             if (sender is not Button { Tag: InventoryHardwareChoice choice }) return;
             InventoryUnits.SelectedItem = choice;
-            // SelectionChanged does not fire when this unit was already selected.
-            // Resolve the global preference again before creating a new membership.
-            InventoryUnitSelected(InventoryUnits, e as SelectionChangedEventArgs ??
-                new SelectionChangedEventArgs(ComboBox.SelectionChangedEvent, Array.Empty<object>(), Array.Empty<object>()));
+            RefreshInventoryDrawing(choice);
             AddInventoryClicked(sender, e);
         }
 
