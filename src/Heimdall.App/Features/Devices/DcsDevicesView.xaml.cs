@@ -16,6 +16,8 @@ namespace Heimdall.App.Features.Devices
         private IDcsModuleWorkspaceContext? _context;
         private bool _showingSavedLink;
         private bool _refreshingDeviceList;
+        private bool _refreshingDeviceDetails;
+        private readonly HashSet<TextBox> _editedPageFields = [];
         private AssignmentLayer _layer = AssignmentLayer.Module;
         private IReadOnlyDictionary<string, string> _inventorySources = new Dictionary<string, string>();
         private WorkspaceHardware[] _inventoryHardware = [];
@@ -25,6 +27,11 @@ namespace Heimdall.App.Features.Devices
         {
             InitializeComponent();
             ManagedDevices.SelectionChanged += ManagedDeviceSelected;
+            foreach (var field in new[] { ManagedKneeboardTitle, ManagedKneeboardSubtitle, MfdLeft, MfdRight, MfdTop, MfdBottom })
+            {
+                field.TextChanged += PageFieldChanged;
+                field.LostKeyboardFocus += PageFieldLostFocus;
+            }
             AppearanceManager.ObserveArtwork(this, Refresh);
         }
 
@@ -117,6 +124,14 @@ namespace Heimdall.App.Features.Devices
 
         private void RefreshSelectedDevice()
         {
+            _refreshingDeviceDetails = true;
+            try { PopulateSelectedDevice(); }
+            finally { _refreshingDeviceDetails = false; }
+        }
+
+        private void PopulateSelectedDevice()
+        {
+            _editedPageFields.Clear();
             if (_context?.Working is null || ManagedDevices.SelectedItem is not DcsWorkspaceDevice device)
             {
                 AdvancedProperties.IsExpanded = false;
@@ -207,6 +222,35 @@ namespace Heimdall.App.Features.Devices
             if (_context is null || !UseRetainedDrawingButton.IsEnabled || ManagedDevices.SelectedItem is not DcsWorkspaceDevice device) return;
             if (!StageEdit(workspace => DcsWorkspaceStructureEditor.SetDrawingLinked(workspace, device.ProfileId, true))) return;
         }
+        private void PageFieldChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_refreshingDeviceDetails && sender is TextBox field && ManagedDevices.SelectedItem is DcsWorkspaceDevice)
+                _editedPageFields.Add(field);
+        }
+
+        private void PageFieldLostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
+        {
+            StagePageFields();
+        }
+
+        private bool StagePageFields()
+        {
+            if (_editedPageFields.Count == 0) return true;
+            if (_context is null || ManagedDevices.SelectedItem is not DcsWorkspaceDevice device || _layer != AssignmentLayer.Module) return false;
+            var title = _editedPageFields.Contains(ManagedKneeboardTitle) ? ManagedKneeboardTitle.Text : null;
+            var subtitle = _editedPageFields.Contains(ManagedKneeboardSubtitle) ? ManagedKneeboardSubtitle.Text : null;
+            var labels = new Dictionary<string, string>
+            {
+                ["left"] = MfdLeft.Text, ["right"] = MfdRight.Text,
+                ["top"] = MfdTop.Text, ["bottom"] = MfdBottom.Text
+            };
+            if (!StageEdit(workspace => DcsWorkspaceStructureEditor.UpdateDevice(workspace, device,
+                device.FileName, device.Instance, device.Role, labels, null, title, subtitle))) return false;
+            _editedPageFields.Clear();
+            StatusMessage.Text = "Kneeboard changes staged. Save to database to keep them, or Discard draft.";
+            return true;
+        }
+
         private void UpdateDeviceClicked(object sender, RoutedEventArgs e)
         {
             if (_context is null || ManagedDevices.SelectedItem is not DcsWorkspaceDevice device)
@@ -279,6 +323,7 @@ namespace Heimdall.App.Features.Devices
             if (_context is null) return;
             try
             {
+                if (!StagePageFields()) return;
                 await _context.SaveAsync();
                 Refresh();
                 StatusMessage.Text = "Saved to database.";
