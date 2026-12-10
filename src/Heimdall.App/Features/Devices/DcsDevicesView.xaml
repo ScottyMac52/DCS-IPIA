@@ -131,7 +131,7 @@
                             <Button Content="Update" Click="UpdateDeviceClicked" Style="{StaticResource ActionButton}"/>
                             <Button Content="Clear assignments" Click="ClearDeviceAssignmentsClicked" Style="{StaticResource ActionButton}"/>
                             <Button x:Name="AddSharedHardwareButton" Content="Add shared hardware" Click="AddDeviceClicked" Style="{StaticResource ActionButton}"/>
-                            <Button Content="Rebind physical unit…" Click="RebindDeviceClicked" Style="{StaticResource ActionButton}"/>
+                            <Button x:Name="RebindDeviceButton" Content="Rebind physical unit…" Click="RebindDeviceClicked" Style="{StaticResource ActionButton}"/>
                         </pres:ActionBar>
                     </StackPanel>
                     </Expander>
