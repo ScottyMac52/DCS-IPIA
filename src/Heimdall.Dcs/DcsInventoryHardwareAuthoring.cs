@@ -16,13 +16,13 @@ namespace Heimdall.Dcs
                 .Select(x => new InventoryHardwareChoice(x, inventory.Definitions.Single(d => d.Id == x.DefinitionId))).ToArray();
         }
 
-        /// <summary>Lists artwork whose controls exactly match an adopted unit, without guessing its attached grip.</summary>
+        /// <summary>Lists artwork whose mapped controls exist on an adopted unit, retaining extra native controls through the drawing importer.</summary>
         /// <param name="hardware">Available pinned or bundled drawings.</param>
         /// <param name="choice">Reviewed physical unit.</param>
         /// <returns>Explicit artwork choices; unsupported native objects remain outside the mapped controls.</returns>
         public static IReadOnlyList<WorkspaceHardware> Drawings(IEnumerable<WorkspaceHardware> hardware, InventoryHardwareChoice choice) =>
             hardware.Where(x => x.Diagram.GenericCapabilities is null &&
-                DcsInputKey.SamePhysicalInputs(x.Diagram.Controls.Select(c => c.InputKey), choice.Definition.Capabilities.DcsKeys))
+                x.Diagram.Controls.Count > 0 && x.Diagram.Controls.All(c => choice.Definition.Capabilities.DcsKeys.Any(key => DcsInputKey.SamePhysicalInput(c.InputKey, key))))
                 .DistinctBy(x => x.DeviceId).OrderBy(x => x.Title, StringComparer.Ordinal).ToArray();
 
         /// <summary>Applies explicitly chosen artwork to an existing inventory unit while preserving all module data.</summary>
@@ -39,7 +39,7 @@ namespace Heimdall.Dcs
             if ((membership.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(membership.FileName)) != choice.Instance.PhysicalGuid)
                 throw new InvalidOperationException("Select the same inventory unit as the module controller before applying artwork.");
             var current = workspace.Diagrams.Single(x => x.ProfileId == profileId);
-            if (!current.DrawingUnlinked)
+            if (!current.DrawingUnlinked && current.GenericCapabilities is null)
                 throw new InvalidOperationException("Unlink the current drawing before choosing replacement artwork.");
             if (Drawings([hardware], choice).Count == 0)
                 throw new InvalidOperationException("The selected drawing must match this unit's actual supported controls.");
@@ -67,7 +67,7 @@ namespace Heimdall.Dcs
                 choice.Definition.Capabilities.DcsKeys))
                 throw new InvalidOperationException("The selected layout must match the inventory's actual supported controls.");
             return DcsWorkspaceStructureEditor.AddDevice(workspace, hardware, layer, choice.FileName,
-                choice.Instance.Label, choice.Instance.Role);
+                choice.Instance.Label, choice.Instance.Role, layer == AssignmentLayer.Module ? choice.Instance.Label : null);
         }
 
         /// <summary>Changes a generic control's module-owned label without changing its DCS input or other units.</summary>
