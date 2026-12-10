@@ -22,7 +22,8 @@ namespace Heimdall.Dcs
         /// <returns>Explicit artwork choices; unsupported native objects remain outside the mapped controls.</returns>
         public static IReadOnlyList<WorkspaceHardware> Drawings(IEnumerable<WorkspaceHardware> hardware, InventoryHardwareChoice choice) =>
             hardware.Where(x => x.Diagram.GenericCapabilities is null &&
-                x.Diagram.Controls.Count > 0 && x.Diagram.Controls.All(c => choice.Definition.Capabilities.DcsKeys.Any(key => DcsInputKey.SamePhysicalInput(c.InputKey, key))))
+                (DcsInputKey.SamePhysicalInputs(x.Diagram.Controls.Select(c => c.InputKey), choice.Definition.Capabilities.DcsKeys) ||
+                 IsRecognizedPartialDrawing(x, choice)))
                 .DistinctBy(x => x.DeviceId).OrderBy(x => x.Title, StringComparer.Ordinal).ToArray();
 
         /// <summary>Applies explicitly chosen artwork to an existing inventory unit while preserving all module data.</summary>
@@ -39,7 +40,7 @@ namespace Heimdall.Dcs
             if ((membership.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(membership.FileName)) != choice.Instance.PhysicalGuid)
                 throw new InvalidOperationException("Select the same inventory unit as the module controller before applying artwork.");
             var current = workspace.Diagrams.Single(x => x.ProfileId == profileId);
-            if (!current.DrawingUnlinked && current.GenericCapabilities is null)
+            if (!current.DrawingUnlinked)
                 throw new InvalidOperationException("Unlink the current drawing before choosing replacement artwork.");
             if (Drawings([hardware], choice).Count == 0)
                 throw new InvalidOperationException("The selected drawing must match this unit's actual supported controls.");
@@ -96,5 +97,12 @@ namespace Heimdall.Dcs
                 ? x with { Controls = replacement.Controls, Svg = replacement.Svg } : x).ToArray() };
         }
         #endregion END Public
+        #region BEGIN private helpers
+        private static bool IsRecognizedPartialDrawing(WorkspaceHardware hardware, InventoryHardwareChoice choice) =>
+            (hardware.DeviceId == choice.Instance.PreferredHardwareId ||
+             hardware.DeviceId == "winctrl-pto2" && choice.Instance.NativeName.Contains("CarrierAce PTO", StringComparison.OrdinalIgnoreCase)) &&
+            hardware.Diagram.Controls.Count > 0 &&
+            hardware.Diagram.Controls.All(c => choice.Definition.Capabilities.DcsKeys.Any(key => DcsInputKey.SamePhysicalInput(c.InputKey, key)));
+        #endregion END private helpers
     }
 }
