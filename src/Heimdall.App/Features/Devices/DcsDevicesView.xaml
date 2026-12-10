@@ -49,8 +49,8 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="Properties" Tag="{Binding}" Click="DevicePropertiesClicked" Margin="4,0" Style="{StaticResource ActionButton}"/>
-                                    <Button Grid.Column="2" Content="Remove" Tag="{Binding}" Click="RemoveAssignedClicked" Style="{StaticResource ActionButton}"/>
+                                    <Button Grid.Column="1" Content="Properties" Tag="{Binding}" Click="DevicePropertiesClicked" Margin="4,0" MinWidth="80" Style="{StaticResource ActionButton}"/>
+                                    <Button Grid.Column="2" Content="Remove" Tag="{Binding}" Click="RemoveAssignedClicked" MinWidth="72" Style="{StaticResource ActionButton}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -65,7 +65,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="Add" Tag="{Binding}" Click="AddAvailableClicked" Margin="4,0,0,0" Style="{StaticResource ActionButton}"/>
+                                    <Button Grid.Column="1" Content="Add" Tag="{Binding}" Click="AddAvailableClicked" Margin="4,0,0,0" MinWidth="72" Style="{StaticResource ActionButton}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -78,6 +78,27 @@
                     <Expander x:Name="AdvancedProperties" Header="Selected device properties" Margin="0,16,0,0" IsEnabled="False">
                     <StackPanel>
                     <TextBlock x:Name="SelectedDeviceTitle" Style="{StaticResource SectionTitle}" TextWrapping="Wrap"/>
+                    <GroupBox x:Name="KneeboardTitleFields" Header="Module kneeboard" Padding="8" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="Kneeboard title" Style="{StaticResource AppLabel}"/>
+                            <TextBox x:Name="ManagedKneeboardTitle" Margin="0,4,0,0" Style="{StaticResource AppTextBox}"/>
+                            <TextBlock Text="Kneeboard subtitle (optional)" Style="{StaticResource AppLabel}" Margin="0,8,0,0"/>
+                            <TextBox x:Name="ManagedKneeboardSubtitle" Margin="0,4,0,0" Style="{StaticResource AppTextBox}"/>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox x:Name="MfdLabelFields" Header="Module MFD labels" Padding="8" Margin="0,0,0,10" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="Left" Style="{StaticResource AppLabel}"/>
+                            <TextBox x:Name="MfdLeft" Style="{StaticResource AppTextBox}"/>
+                            <TextBlock Text="Right" Style="{StaticResource AppLabel}"/>
+                            <TextBox x:Name="MfdRight" Style="{StaticResource AppTextBox}"/>
+                            <TextBlock Text="Top" Style="{StaticResource AppLabel}"/>
+                            <TextBox x:Name="MfdTop" Style="{StaticResource AppTextBox}"/>
+                            <TextBlock Text="Bottom" Style="{StaticResource AppLabel}"/>
+                            <TextBox x:Name="MfdBottom" Style="{StaticResource AppTextBox}"/>
+                        </StackPanel>
+                    </GroupBox>
+                    <TextBlock Text="Kneeboard edits are staged automatically. Save to database to keep them." TextWrapping="Wrap" Margin="0,0,0,10" Style="{StaticResource AppLabel}"/>
                     <Expander Header="Replace physical controller (advanced)"><GroupBox Header="Physical controller" Style="{StaticResource DeviceSetupSection}"><StackPanel>
 <Button x:Name="UnlinkPhysicalButton" Content="Unlink physical controller…" Click="UnlinkPhysicalClicked" Style="{StaticResource ActionButton}"/>
                         <ComboBox x:Name="DetectedDevice" DisplayMemberPath="Title" SelectionChanged="DetectedDeviceChanged" Margin="0,4,0,10" Style="{StaticResource AppComboBox}"/>
@@ -99,36 +120,16 @@
                     <ComboBox x:Name="ManagedHardware" DisplayMemberPath="Title" Margin="0,4,0,10" Style="{StaticResource AppComboBox}"/>
 </StackPanel></GroupBox>
                     </StackPanel></Expander>
-                    <Expander x:Name="DeviceSettings" Header="DCS device settings" Margin="0,8,0,0"><StackPanel>
+                    <Expander x:Name="DeviceSettings" Header="Advanced native device settings" Margin="0,8,0,0"><StackPanel>
                     <TextBlock Text="Native DCS filename" Style="{StaticResource AppLabel}"/>
                     <TextBox x:Name="ManagedFileName" Margin="0,4,0,10" Style="{StaticResource AppTextBox}"/>
                     <TextBlock Text="Instance (optional)" Style="{StaticResource AppLabel}"/>
                     <TextBox x:Name="ManagedInstance" Margin="0,4,0,10" Style="{StaticResource AppTextBox}"/>
                     <TextBlock Text="Role (optional)" Style="{StaticResource AppLabel}"/>
                     <TextBox x:Name="ManagedRole" Margin="0,4,0,10" Style="{StaticResource AppTextBox}"/>
-                    <GroupBox x:Name="KneeboardTitleFields" Header="Module kneeboard" Padding="8" Margin="0,0,0,10">
-                        <StackPanel>
-                            <TextBlock Text="Kneeboard title" Style="{StaticResource AppLabel}"/>
-                            <TextBox x:Name="ManagedKneeboardTitle" Margin="0,4,0,0" Style="{StaticResource AppTextBox}"/>
-                            <TextBlock Text="Kneeboard subtitle (optional)" Style="{StaticResource AppLabel}" Margin="0,8,0,0"/>
-                            <TextBox x:Name="ManagedKneeboardSubtitle" Margin="0,4,0,0" Style="{StaticResource AppTextBox}"/>
-                        </StackPanel>
-                    </GroupBox>
-                    <GroupBox x:Name="MfdLabelFields" Header="Module MFD labels" Padding="8" Margin="0,0,0,10" Visibility="Collapsed">
-                        <StackPanel>
-                            <TextBlock Text="Left" Style="{StaticResource AppLabel}"/>
-                            <TextBox x:Name="MfdLeft" Style="{StaticResource AppTextBox}"/>
-                            <TextBlock Text="Right" Style="{StaticResource AppLabel}"/>
-                            <TextBox x:Name="MfdRight" Style="{StaticResource AppTextBox}"/>
-                            <TextBlock Text="Top" Style="{StaticResource AppLabel}"/>
-                            <TextBox x:Name="MfdTop" Style="{StaticResource AppTextBox}"/>
-                            <TextBlock Text="Bottom" Style="{StaticResource AppLabel}"/>
-                            <TextBox x:Name="MfdBottom" Style="{StaticResource AppTextBox}"/>
-                        </StackPanel>
-                    </GroupBox>
+                    <Button Content="Apply native settings" Click="UpdateDeviceClicked" Style="{StaticResource ActionButton}"/>
                     </StackPanel></Expander>
                         <pres:ActionBar Margin="0,8,0,0">
-                            <Button Content="Update" Click="UpdateDeviceClicked" Style="{StaticResource ActionButton}"/>
                             <Button Content="Clear assignments" Click="ClearDeviceAssignmentsClicked" Style="{StaticResource ActionButton}"/>
                             <Button x:Name="AddSharedHardwareButton" Content="Add shared hardware" Click="AddDeviceClicked" Style="{StaticResource ActionButton}"/>
                             <Button x:Name="RebindDeviceButton" Content="Rebind physical unit…" Click="RebindDeviceClicked" Style="{StaticResource ActionButton}"/>
