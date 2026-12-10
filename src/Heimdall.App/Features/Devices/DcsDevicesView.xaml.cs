@@ -596,7 +596,7 @@ namespace Heimdall.App.Features.Devices
             var added = AddInventoryMembership(workspace, choice, GenericHardwareLayout.Create(choice.Definition));
             if (existing is not null) return added;
             var profile = DcsWorkspaceStructureEditor.Describe(added).Devices.Single(x => x.PhysicalGuid == choice.Instance.PhysicalGuid && x.Layer == _layer);
-            return DcsInventoryHardwareAuthoring.ApplyDrawing(added, profile.ProfileId, choice, hardware, source);
+            return DcsInventoryHardwareAuthoring.ApplyDrawing(DcsWorkspaceStructureEditor.SetDrawingLinked(added, profile.ProfileId, false), profile.ProfileId, choice, hardware, source);
         }
 
         private DcsEditorWorkspaceSnapshot AddInventoryMembership(DcsEditorWorkspaceSnapshot workspace,
@@ -705,7 +705,7 @@ namespace Heimdall.App.Features.Devices
                 {
                     if (_context.ContentVersion != version)
                         throw new InvalidOperationException("The workspace changed while artwork was loading. Select it again.");
-                    if (!StageEdit(workspace => DcsInventoryHardwareAuthoring.ApplyDrawing(workspace, device.ProfileId, choice, hardware, source))) return;
+                    if (!StageEdit(workspace => ApplySelectedInventoryDrawing(workspace, device, choice, hardware, source))) return;
                     StatusMessage.Text = "Artwork applied. Save to database to keep it. Assignments and physical identity retained.";
                 });
             }
@@ -713,6 +713,15 @@ namespace Heimdall.App.Features.Devices
             {
                 await Dispatcher.InvokeAsync(() => StatusMessage.Text = "Artwork was not applied: " + ex.Message);
             }
+        }
+
+        private static DcsEditorWorkspaceSnapshot ApplySelectedInventoryDrawing(DcsEditorWorkspaceSnapshot workspace,
+            DcsWorkspaceDevice device, InventoryHardwareChoice choice, WorkspaceHardware hardware, string source)
+        {
+            var diagram = workspace.Diagrams.Single(x => x.ProfileId == device.ProfileId);
+            if (diagram.GenericCapabilities is not null && diagram.CustomMapping is null)
+                workspace = DcsWorkspaceStructureEditor.SetDrawingLinked(workspace, device.ProfileId, false);
+            return DcsInventoryHardwareAuthoring.ApplyDrawing(workspace, device.ProfileId, choice, hardware, source);
         }
 
         private async Task LoadUserMappingsAsync()
