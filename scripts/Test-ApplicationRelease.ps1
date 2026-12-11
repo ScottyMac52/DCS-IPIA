@@ -61,8 +61,23 @@ try {
             $profileHashes[$_.FullName] = (Get-FileHash -LiteralPath $_.FullName).Hash
         }
     }
-    $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
-    if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; Assert-Exit 'Inno Setup installation' }
+    $compilerCandidates = @(
+        $env:INNO_SETUP_COMPILER
+        'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+        'C:\Program Files\Inno Setup 6\ISCC.exe'
+    )
+    # Service LOCALAPPDATA differs from the interactive user's installation.
+    $compilerCandidates += @(Get-ChildItem -Path 'C:\Users\*\AppData\Local\Programs\Inno Setup 6\ISCC.exe' -File -ErrorAction SilentlyContinue |
+        Select-Object -ExpandProperty FullName)
+    $iscc = $compilerCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+    if (-not $iscc) {
+        if ($env:RUNNER_ENVIRONMENT -eq 'self-hosted') {
+            throw 'Inno Setup compiler is unavailable to the runner service. Install it for the service or set INNO_SETUP_COMPILER.'
+        }
+        choco install innosetup -y --no-progress
+        Assert-Exit 'Inno Setup installation'
+        $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+    }
     & $iscc "/DAppVersion=$Version" "/DPublishDir=$publish" installer/installer.iss
     Assert-Exit 'Installer build'
     $setup = (Resolve-Path installer/output/setup.exe).Path
