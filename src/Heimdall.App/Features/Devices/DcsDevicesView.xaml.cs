@@ -637,8 +637,11 @@ namespace Heimdall.App.Features.Devices
             var generic = GenericHardwareLayout.Create(choice.Definition) with { Label = "Generic controls (no artwork)" };
             var drawings = DcsInventoryHardwareAuthoring.Drawings(_inventoryHardware, choice);
             InventoryDrawing.ItemsSource = new[] { generic }.Concat(drawings).ToArray();
-            InventoryDrawing.SelectedItem = choice.Instance.PreferredHardwareId is { } preferred
-                ? InventoryDrawing.Items.Cast<WorkspaceHardware>().FirstOrDefault(x => x.DeviceId == preferred)
+            // Match the shared inventory editor for units saved before PreferredHardwareId existed.
+            var preferredId = choice.Instance.PreferredHardwareId ?? (choice.Instance.TemplateCandidates.Count == 1
+                ? choice.Instance.TemplateCandidates[0] : null);
+            InventoryDrawing.SelectedItem = preferredId is { } preferred
+                ? InventoryDrawing.Items.Cast<WorkspaceHardware>().FirstOrDefault(x => x.DeviceId == preferred) ?? generic
                 : generic;
         }
 

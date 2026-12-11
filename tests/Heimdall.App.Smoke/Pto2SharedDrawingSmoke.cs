@@ -20,10 +20,13 @@ namespace Heimdall.App.Smoke
         {
             VerifyCase(false);
             VerifyCase(true);
+            VerifyCase(false, legacyPreference: true);
+            VerifyCase(true, legacyPreference: true);
+            VerifyCase(false, genericPreference: true);
         }
         #endregion END Public
         #region BEGIN private helpers
-        private static void VerifyCase(bool existingGenericUiLayer)
+        private static void VerifyCase(bool existingGenericUiLayer, bool legacyPreference = false, bool genericPreference = false)
         {
             Console.WriteLine("PTO2 shared drawing: " + (existingGenericUiLayer ? "existing generic UI Layer" : "new physical profile"));
             var previous = EditionAccess.Policy;
@@ -40,7 +43,17 @@ namespace Heimdall.App.Smoke
                 var inventory = new HardwareInventoryManager(new SqliteHardwareInventoryRepository(connection), discovery);
                 var scanned = inventory.ScanAsync().GetAwaiter().GetResult();
                 inventory.SaveAsync(scanned.Select(row => new HardwareInventoryEdit(row, true, "PTO2", "Panel", false,
-                    ["winctrl-pto2"], ReviewMapping: true)).ToArray()).GetAwaiter().GetResult();
+                    genericPreference ? [] : ["winctrl-pto2"], ReviewMapping: !legacyPreference)).ToArray()).GetAwaiter().GetResult();
+                using (var hardwareWindow = new HardwareInventoryWindow(inventory, false))
+                {
+                    hardwareWindow.Show();
+                    var grid = (DataGrid)hardwareWindow.FindName("HardwareInventoryGrid")!;
+                    Wait(hardwareWindow, () => grid.Items.Count == 2 && ((Button)hardwareWindow.FindName("HardwareInventorySave")!).IsEnabled);
+                    Require(grid.Items.Cast<HardwareInventoryRow>().All(row => genericPreference
+                        ? row.MappingChoice == row.MappingChoices[0] : row.MappingChoice == "winctrl-pto2"),
+                        "Shared hardware editor and module disagree on the default drawing: " + string.Join("; ", grid.Items.Cast<HardwareInventoryRow>().Select(row => row.MappingChoice)));
+                    hardwareWindow.Close();
+                }
                 var workspace = MixedSnapshotFixture.Create();
                 if (existingGenericUiLayer)
                 {
@@ -58,7 +71,15 @@ namespace Heimdall.App.Smoke
                 var choices = (ComboBox)view.FindName("InventoryUnits");
                 Wait(window, () => choices.Items.Count == 2);
                 var choice = choices.Items.Cast<InventoryHardwareChoice>().First();
-                Require(choice.Instance.PreferredHardwareId == "winctrl-pto2", "Shared PTO2 preference was not saved.");
+                if (genericPreference)
+                {
+                    choices.SelectedItem = choice;
+                    var selection = (ComboBox)view.FindName("InventoryDrawing");
+                    Require(selection.SelectedItem is WorkspaceHardware hardware && hardware.Diagram.GenericCapabilities is not null,
+                        "Explicit generic shared drawing was replaced with artwork.");
+                    return;
+                }
+                Require(legacyPreference ? choice.Instance.PreferredHardwareId is null : choice.Instance.PreferredHardwareId == "winctrl-pto2", "Shared PTO2 preference was not saved.");
                 var available = (ItemsControl)view.FindName("AvailableDeviceRows");
                 Wait(window, () => ThemeControlSmoke.Children(available).OfType<Button>().Count() == 2);
                 Click(window, ThemeControlSmoke.Children(available).OfType<Button>().Single(x => Equals(x.Tag, choice)));
