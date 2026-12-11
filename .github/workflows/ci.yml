@@ -23,8 +23,9 @@ concurrency:
 jobs:
   dotnet:
     # Provider PR #3: collect Cobertura/OpenCover and TRX with the existing 80/80 gates.
-    uses: ScottyMac52/shared-github-workflows/.github/workflows/reusable-dotnet-ci.yml@2bb8c9233fe456e94fe1627f41e24df8e881ceb2
+    uses: ScottyMac52/shared-github-workflows/.github/workflows/reusable-dotnet-ci.yml@4e941a5587d45892b94c04c2d151c32ff72d62b6
     with:
+      linux_runner: ${{ vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]' }}
       dotnet_version: 10.0.x
       test_project: tests/Heimdall.Tests/Heimdall.Tests.csproj
       coverage_include: '[Heimdall.Domain]*%2c[Heimdall.Application]*%2c[Heimdall.Infrastructure]*%2c[Heimdall.Dcs]*%2c[Heimdall.EliteDangerous]*%2c[Heimdall.Squadrons]*%2c[Heimdall.WarThunder]*%2c[Heimdall.Rendering]*%2c[Heimdall.Packaging]*'
@@ -145,9 +146,12 @@ jobs:
 
   # Structural layout and documentation checks restored after the refactor cleanup (#219).
   csharp-layout:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && '["ubuntu-latest"]' || vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]') }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Linux tools
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: ScottyMac52/shared-github-workflows/.github/actions/setup-linux-tools@4e941a5587d45892b94c04c2d151c32ff72d62b6
       - name: Check C# type and documentation layout
         run: python3 scripts/check_csharp_layout.py
       - name: Check documentation links and release-note version
@@ -168,13 +172,17 @@ jobs:
     if: ${{ !cancelled() }}
     name: Publish test results, coverage, and CRAP scores
     needs: [dotnet, solution, windows-ui-smoke]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && '["ubuntu-latest"]' || vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]') }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Linux tools
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: ScottyMac52/shared-github-workflows/.github/actions/setup-linux-tools@4e941a5587d45892b94c04c2d151c32ff72d62b6
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - uses: actions/setup-python@v7
+        if: runner.os != 'Linux' || runner.environment != 'self-hosted'
         with:
           python-version: '3.12'
       - name: Download Linux coverage and test results
@@ -253,13 +261,17 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && '["ubuntu-latest"]' || vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]') || matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Linux tools
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: ScottyMac52/shared-github-workflows/.github/actions/setup-linux-tools@4e941a5587d45892b94c04c2d151c32ff72d62b6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - uses: actions/setup-python@v7
+        if: runner.os != 'Linux' || runner.environment != 'self-hosted'
         with:
           python-version: '3.12'
       - name: Test exporter behavior and all twelve pinned SVGs
