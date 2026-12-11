@@ -147,6 +147,35 @@ namespace Heimdall.Tests
             Assert.Null(DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { PreferredHardwareId = "missing" } }, [artwork], sources));
         }
 
+        /// <summary>Changed native controls preserve a reviewed drawing until capability adoption is explicitly accepted.</summary>
+        [Theory]
+        [InlineData(false, false, false, false)]
+        [InlineData(false, false, true, false)]
+        [InlineData(true, false, false, true)]
+        [InlineData(true, false, true, true)]
+        [InlineData(false, true, false, false)]
+        [InlineData(false, true, true, true)]
+        [InlineData(true, true, false, false)]
+        [InlineData(true, true, true, true)]
+        public async Task Drawing_review_tracks_explicit_capability_adoption(bool reviewed, bool adopt, bool review, bool expected)
+        {
+            var repository = await Repository();
+            var observed = Observation(Guid.NewGuid());
+            var native = new InventoryTestDiscovery { Observations = [observed] };
+            var manager = new HardwareInventoryManager(repository, native);
+            var row = Assert.Single(await manager.ScanAsync());
+            await manager.SaveAsync([new(row, true, "Panel", "", false, [], reviewed)]);
+            var originalDefinition = Assert.Single(manager.Current.Instances).DefinitionId;
+            native.Observations = [observed with { Capabilities = ControllerCapabilityMapper.Map([
+                new(Guid.NewGuid(), 12, "Button"), new(Guid.NewGuid(), 268, "Added button")]) }];
+            row = Assert.Single(await manager.ScanAsync());
+            Assert.True(row.Changed);
+            await manager.SaveAsync([new(row, true, "Panel", "", adopt, [], review)]);
+            var unit = Assert.Single((await repository.ReadAsync()).Instances);
+            Assert.Equal(expected, unit.DrawingReviewed);
+            Assert.Equal(!adopt, unit.DefinitionId == originalDefinition);
+        }
+
         /// <summary>Releases the isolated inventory database.</summary>
         public void Dispose()
         {
