@@ -3,8 +3,14 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.yml'
+      - '**/*.yaml'
   # Validate dependent PRs before their base feature branch is merged.
   pull_request:
+    paths-ignore:
+      - '**/*.yml'
+      - '**/*.yaml'
   workflow_dispatch:
 
 permissions:

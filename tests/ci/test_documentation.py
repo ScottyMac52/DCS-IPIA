@@ -60,7 +60,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertEqual(1, workflow.splitlines().count(f"  {job}:"))
         self.assertIn(r"if ($tag -notmatch '^v\d+\.\d+\.\d+\.\d+$')", workflow)
         self.assertNotIn("\n) {", workflow)
-        self.assertIn("      - .github/workflows/release.yml", workflow)
+        self.assertNotIn("      - .github/workflows/release.yml", workflow)
         self.assertIn("      - release/RELEASE-NOTES.md", workflow)
         self.assertIn("$existingTag.object.sha -ne $env:GITHUB_SHA", workflow)
 

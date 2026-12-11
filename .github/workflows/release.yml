@@ -8,7 +8,6 @@ on:
     paths:
       - release/version.json
       - release/RELEASE-NOTES.md
-      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -124,17 +123,21 @@ jobs:
   release:
     needs: [preflight, quality, windows, inventory]
     if: needs.preflight.outputs.publish == 'true'
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        shell: powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File {0}
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
+      - name: Prepare release compiler for the runner service
+        shell: pwsh
+        run: ./scripts/Initialize-ReleaseCompiler.ps1
       - name: Build and verify exact release artifacts
         if: needs.preflight.outputs.publish == 'true'
         shell: pwsh
