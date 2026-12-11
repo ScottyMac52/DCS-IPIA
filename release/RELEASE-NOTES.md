@@ -1,10 +1,11 @@
-# HEIMDALL v1.3.0.0
+# HEIMDALL v1.4.0.0
 
 ## Changes
 
-- Update SkiaSharp and its Linux native assets to 4.159.0 and Svg.Skia to 5.2.5.
-- Update Serilog.Extensions.Hosting and Serilog.Settings.Configuration to 11.0.1 and Serilog.Sinks.File to 8.0.0 (consolidated dependency PR #411).
-- Validate release metadata and existing tags before starting expensive release builds; preserve published release assets.
+* Preliminary changes to Add new controller UI for DCS 
+* Update SkiaSharp and its Linux native assets to 4.159.0 and Svg.Skia to 5.2.5.
+* Update Serilog.Extensions.Hosting and Serilog.Settings.Configuration to 11.0.1 and Serilog.Sinks.File to 8.0.0 (consolidated dependency PR #411).
+* Validate release metadata and existing tags before starting expensive release builds; preserve published release assets.
 
 ## Editions and compatibility
 
@@ -16,4 +17,5 @@ Back up user data and game-native controls before upgrading. Use the tested Wind
 
 ## Previous release
 
-[HEIMDALL v1.2.0.0](RELEASE-NOTES-1.2.0.0.md)
+[HEIMDALL v1.3.0.0](RELEASE-NOTES-1.2.0.0.md)
+
