@@ -26,6 +26,10 @@ jobs:
     runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')) && '["windows-latest"]' || '["self-hosted","Windows","X64"]') }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
@@ -111,6 +115,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - name: Check C# type and documentation layout
         run: python3 scripts/check_csharp_layout.py
       - name: Check documentation links and release-note version
@@ -134,6 +142,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
@@ -221,6 +233,10 @@ jobs:
     runs-on: ${{ fromJSON(matrix.os == 'windows-latest' && github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') && '["windows-latest"]' || matrix.runner) }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -242,6 +258,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
