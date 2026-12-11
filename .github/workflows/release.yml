@@ -27,6 +27,10 @@ jobs:
       publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -92,6 +96,10 @@ jobs:
     runs-on: [self-hosted, Windows, X64]
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
@@ -114,6 +122,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - run: python3 scripts/check_csharp_layout.py
       - run: python3 scripts/check_documentation.py
       - run: python3 scripts/check_theme_resources.py
@@ -129,6 +141,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
@@ -153,6 +169,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/download-artifact@v8
         with:
           name: HEIMDALL-${{ needs.preflight.outputs.tag }}-tested
