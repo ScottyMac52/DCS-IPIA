@@ -567,7 +567,8 @@ namespace Heimdall.App.Features.Devices
 
         private async Task<bool> StageInventoryAdditionAsync(InventoryHardwareChoice choice, WorkspaceHardware hardware)
         {
-            if (DcsInputKey.SamePhysicalInputs(hardware.Diagram.Controls.Select(c => c.InputKey), choice.Definition.Capabilities.DcsKeys))
+            if (DcsInputKey.SamePhysicalInputs(hardware.Diagram.Controls.Select(c => c.InputKey), choice.Definition.Capabilities.DcsKeys) &&
+                (hardware.Diagram.GenericCapabilities is not null || !HasUncustomizedGenericProfile(_context!.Working!, choice)))
                 return StageEdit(workspace => AddInventoryMembership(workspace, choice, hardware));
             var version = _context!.ContentVersion;
             var layer = _layer;
@@ -592,11 +593,20 @@ namespace Heimdall.App.Features.Devices
         private DcsEditorWorkspaceSnapshot AddInventoryWithArtwork(DcsEditorWorkspaceSnapshot workspace,
             InventoryHardwareChoice choice, WorkspaceHardware hardware, string source)
         {
-            var existing = DcsWorkspaceStructureEditor.Describe(workspace).Devices.FirstOrDefault(x => x.PhysicalGuid == choice.Instance.PhysicalGuid);
+            var existing = DcsWorkspaceStructureEditor.Describe(workspace).Devices.FirstOrDefault(x =>
+                (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == choice.Instance.PhysicalGuid);
             var added = AddInventoryMembership(workspace, choice, GenericHardwareLayout.Create(choice.Definition));
-            if (existing is not null) return added;
+            if (existing is not null && !HasUncustomizedGenericProfile(workspace, choice)) return added;
             var profile = DcsWorkspaceStructureEditor.Describe(added).Devices.Single(x => x.PhysicalGuid == choice.Instance.PhysicalGuid && x.Layer == _layer);
             return DcsInventoryHardwareAuthoring.ApplyDrawing(DcsWorkspaceStructureEditor.SetDrawingLinked(added, profile.ProfileId, false), profile.ProfileId, choice, hardware, source);
+        }
+
+        private static bool HasUncustomizedGenericProfile(DcsEditorWorkspaceSnapshot workspace, InventoryHardwareChoice choice)
+        {
+            var device = DcsWorkspaceStructureEditor.Describe(workspace).Devices.FirstOrDefault(x =>
+                (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == choice.Instance.PhysicalGuid);
+            var diagram = device is null ? null : workspace.Diagrams.Single(x => x.ProfileId == device.ProfileId);
+            return diagram?.GenericCapabilities is not null && diagram.CustomMapping is null;
         }
 
         private DcsEditorWorkspaceSnapshot AddInventoryMembership(DcsEditorWorkspaceSnapshot workspace,

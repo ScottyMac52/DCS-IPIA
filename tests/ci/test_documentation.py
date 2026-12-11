@@ -60,7 +60,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertEqual(1, workflow.splitlines().count(f"  {job}:"))
         self.assertIn(r"if ($tag -notmatch '^v\d+\.\d+\.\d+\.\d+$')", workflow)
         self.assertNotIn("\n) {", workflow)
-        self.assertIn("      - .github/workflows/release.yml", workflow)
+        self.assertNotIn("      - .github/workflows/release.yml", workflow)
         self.assertIn("      - release/RELEASE-NOTES.md", workflow)
         self.assertIn("$existingTag.object.sha -ne $env:GITHUB_SHA", workflow)
 
@@ -73,7 +73,7 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn('git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"', publish)
         self.assertIn('"$actual" != "$GITHUB_SHA"', publish)
         self.assertIn("gh api --paginate", publish)
-        self.assertIn("softprops/action-gh-release@v2", publish)
+        self.assertIn("softprops/action-gh-release@v3", publish)
         self.assertIn("GITHUB_TOKEN: ${{ github.token }}", publish)
         self.assertIn("overwrite_files: false", publish)
         self.assertNotIn("target_commitish:", workflow)

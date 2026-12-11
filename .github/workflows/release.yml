@@ -8,7 +8,6 @@ on:
     paths:
       - release/version.json
       - release/RELEASE-NOTES.md
-      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -20,14 +19,20 @@ concurrency:
 
 jobs:
   preflight:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && '["ubuntu-latest"]' || vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]') }}
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       value: ${{ steps.version.outputs.value }}
       publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Linux tools
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: ScottyMac52/shared-github-workflows/.github/actions/setup-linux-tools@4e941a5587d45892b94c04c2d151c32ff72d62b6
+        with:
+          powershell: 'true'
       - uses: actions/setup-python@v7
+        if: runner.os != 'Linux' || runner.environment != 'self-hosted'
         with:
           python-version: '3.12'
       - name: Resolve version and protect existing releases
@@ -78,11 +83,11 @@ jobs:
   quality:
     needs: preflight
     if: needs.preflight.outputs.publish == 'true'
-    uses: ScottyMac52/shared-github-workflows/.github/workflows/reusable-dotnet-ci.yml@main
+    uses: ScottyMac52/shared-github-workflows/.github/workflows/reusable-dotnet-ci.yml@4e941a5587d45892b94c04c2d151c32ff72d62b6
     with:
+      linux_runner: ${{ vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]' }}
       dotnet_version: 10.0.x
       test_project: tests/Heimdall.Tests/Heimdall.Tests.csproj
-      presentation_project: src/Heimdall.App/Heimdall.App.csproj
       coverage_include: '[Heimdall.Domain]*%2c[Heimdall.Application]*%2c[Heimdall.Infrastructure]*%2c[Heimdall.Dcs]*%2c[Heimdall.EliteDangerous]*%2c[Heimdall.Squadrons]*%2c[Heimdall.WarThunder]*%2c[Heimdall.Rendering]*%2c[Heimdall.Packaging]*'
       line_threshold: 80
       branch_threshold: 80
@@ -112,9 +117,12 @@ jobs:
   inventory:
     needs: preflight
     if: needs.preflight.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && '["ubuntu-latest"]' || vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]') }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Linux tools
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: ScottyMac52/shared-github-workflows/.github/actions/setup-linux-tools@4e941a5587d45892b94c04c2d151c32ff72d62b6
       - run: python3 scripts/check_csharp_layout.py
       - run: python3 scripts/check_documentation.py
       - run: python3 scripts/check_theme_resources.py
@@ -125,17 +133,21 @@ jobs:
   release:
     needs: [preflight, quality, windows, inventory]
     if: needs.preflight.outputs.publish == 'true'
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        shell: powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File {0}
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
+      - name: Prepare release compiler for the runner service
+        shell: pwsh
+        run: ./scripts/Initialize-ReleaseCompiler.ps1
       - name: Build and verify exact release artifacts
         if: needs.preflight.outputs.publish == 'true'
         shell: pwsh
@@ -149,11 +161,16 @@ jobs:
   publish:
     needs: [preflight, release]
     if: needs.preflight.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && '["ubuntu-latest"]' || vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]') }}
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Linux tools
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: ScottyMac52/shared-github-workflows/.github/actions/setup-linux-tools@4e941a5587d45892b94c04c2d151c32ff72d62b6
+        with:
+          github_cli: 'true'
       - uses: actions/download-artifact@v8
         with:
           name: HEIMDALL-${{ needs.preflight.outputs.tag }}-tested
@@ -183,7 +200,7 @@ jobs:
             exit 1
           fi
       - name: Publish tested artifacts
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.preflight.outputs.tag }}
           name: HEIMDALL ${{ needs.preflight.outputs.tag }}

@@ -3,29 +3,45 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.yml'
+      - '**/*.yaml'
   # Validate dependent PRs before their base feature branch is merged.
   pull_request:
+    paths-ignore:
+      - '**/*.yml'
+      - '**/*.yaml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   dotnet:
     # Provider PR #3: collect Cobertura/OpenCover and TRX with the existing 80/80 gates.
-    uses: ScottyMac52/shared-github-workflows/.github/workflows/reusable-dotnet-ci.yml@2bb8c9233fe456e94fe1627f41e24df8e881ceb2
+    uses: ScottyMac52/shared-github-workflows/.github/workflows/reusable-dotnet-ci.yml@4e941a5587d45892b94c04c2d151c32ff72d62b6
     with:
+      linux_runner: ${{ vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]' }}
       dotnet_version: 10.0.x
       test_project: tests/Heimdall.Tests/Heimdall.Tests.csproj
-      presentation_project: src/Heimdall.App/Heimdall.App.csproj
       coverage_include: '[Heimdall.Domain]*%2c[Heimdall.Application]*%2c[Heimdall.Infrastructure]*%2c[Heimdall.Dcs]*%2c[Heimdall.EliteDangerous]*%2c[Heimdall.Squadrons]*%2c[Heimdall.WarThunder]*%2c[Heimdall.Rendering]*%2c[Heimdall.Packaging]*'
       line_threshold: 80
       branch_threshold: 80
 
   solution:
-    runs-on: windows-latest
+    timeout-minutes: 30
+    # Fork and Dependabot PRs stay on disposable GitHub-hosted machines.
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')) && '["windows-latest"]' || '["self-hosted","Windows","X64"]') }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Windows tools
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        shell: powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File {0}
+        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
@@ -62,11 +78,6 @@ jobs:
       - name: Test setup folder defaults and appsettings persistence
         shell: powershell
         run: ./tests/installer/Test-SavedGamesSettings.ps1
-      - name: Open WPF previews and complete both interactive training scenarios
-        timeout-minutes: 6
-        env:
-          HEIMDALL_MAPPING_PREVIEW: ${{ runner.temp }}/custom-mapping-preview
-        run: dotnet run --project tests/Heimdall.App.Smoke/Heimdall.App.Smoke.csproj --configuration Release --no-build
       - name: Run tests on Windows
         if: ${{ !cancelled() && steps.solution_build.outcome == 'success' }}
         env:
@@ -106,11 +117,41 @@ jobs:
           path: ${{ runner.temp }}/huey-parity
           if-no-files-found: warn
 
-  # Structural layout and documentation checks restored after the refactor cleanup (#219).
-  csharp-layout:
-    runs-on: ubuntu-latest
+  windows-ui-smoke:
+    # WPF focus/rendering checks need a desktop-capable hosted runner.
+    runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Build WPF smoke application
+        run: dotnet build tests/Heimdall.App.Smoke/Heimdall.App.Smoke.csproj --configuration Release
+      - name: Open WPF previews and complete both interactive training scenarios
+        timeout-minutes: 6
+        env:
+          HEIMDALL_SMOKE_RESULTS: ${{ runner.temp }}/wpf-smoke-results
+          HEIMDALL_MAPPING_PREVIEW: ${{ runner.temp }}/wpf-mapping-preview
+        run: dotnet run --project tests/Heimdall.App.Smoke/Heimdall.App.Smoke.csproj --configuration Release --no-build
+      - name: Upload WPF smoke diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wpf-smoke-diagnostics
+          path: |
+            ${{ runner.temp }}/wpf-smoke-results
+            ${{ runner.temp }}/wpf-mapping-preview
+          if-no-files-found: warn
+
+  # Structural layout and documentation checks restored after the refactor cleanup (#219).
+  csharp-layout:
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && '["ubuntu-latest"]' || vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare self-hosted Linux tools
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: ScottyMac52/shared-github-workflows/.github/actions/setup-linux-tools@4e941a5587d45892b94c04c2d151c32ff72d62b6
       - name: Check C# type and documentation layout
         run: python3 scripts/check_csharp_layout.py
       - name: Check documentation links and release-note version
@@ -130,14 +171,18 @@ jobs:
   test-reports:
     if: ${{ !cancelled() }}
     name: Publish test results, coverage, and CRAP scores
-    needs: [dotnet, solution]
-    runs-on: ubuntu-latest
+    needs: [dotnet, solution, windows-ui-smoke]
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && '["ubuntu-latest"]' || vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]') }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Linux tools
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: ScottyMac52/shared-github-workflows/.github/actions/setup-linux-tools@4e941a5587d45892b94c04c2d151c32ff72d62b6
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - uses: actions/setup-python@v7
+        if: runner.os != 'Linux' || runner.environment != 'self-hosted'
         with:
           python-version: '3.12'
       - name: Download Linux coverage and test results
@@ -169,13 +214,15 @@ jobs:
         env:
           DOTNET_RESULT: ${{ needs.dotnet.result }}
           WINDOWS_RESULT: ${{ needs.solution.result }}
+          WPF_RESULT: ${{ needs.windows-ui-smoke.result }}
         run: |
           mkdir -p TestResults/report
           {
             echo '## CI quality gates'
             echo ''
             echo "Linux build/test/80% line and branch gates: **$DOTNET_RESULT**"
-            echo "Windows solution/test/smoke: **$WINDOWS_RESULT**"
+            echo "Windows VM solution/tests: **$WINDOWS_RESULT**"
+            echo "Hosted Windows WPF smoke: **$WPF_RESULT**"
             echo ''
             if [ -f TestResults/report/SummaryGithub.md ]; then
               cat TestResults/report/SummaryGithub.md
@@ -214,13 +261,17 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]')) && '["ubuntu-latest"]' || vars.LINUX_RUNNER || '["self-hosted","Linux","X64"]') || matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - name: Prepare self-hosted Linux tools
+        if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+        uses: ScottyMac52/shared-github-workflows/.github/actions/setup-linux-tools@4e941a5587d45892b94c04c2d151c32ff72d62b6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - uses: actions/setup-python@v7
+        if: runner.os != 'Linux' || runner.environment != 'self-hosted'
         with:
           python-version: '3.12'
       - name: Test exporter behavior and all twelve pinned SVGs

@@ -1,0 +1,141 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Heimdall.Application;
+using Heimdall.Dcs;
+using Heimdall.Infrastructure;
+using Heimdall.Rendering;
+using Heimdall.TestSupport;
+
+namespace Heimdall.App.Smoke
+{
+    /// <summary>Exercises issue 427 through shared inventory, real device UI, kneeboards and SQLite.</summary>
+    internal static class Pto2SharedDrawingSmoke
+    {
+        #region BEGIN Public
+        /// <summary>Uses the saved PTO2 artwork without a second drawing selection and keeps exact physical identity.</summary>
+        internal static void Verify()
+        {
+            VerifyCase(false);
+            VerifyCase(true);
+        }
+        #endregion END Public
+        #region BEGIN private helpers
+        private static void VerifyCase(bool existingGenericUiLayer)
+        {
+            Console.WriteLine("PTO2 shared drawing: " + (existingGenericUiLayer ? "existing generic UI Layer" : "new physical profile"));
+            var previous = EditionAccess.Policy;
+            using var issuer = new OwnerLicenseTestIssuer();
+            EditionAccess.SetForTests(issuer.PremiumPolicy);
+            var path = Path.Combine(Path.GetTempPath(), "heimdall-427-" + Guid.NewGuid().ToString("N") + ".db");
+            DcsModuleWorkspaceWindow? window = null;
+            try
+            {
+                var connection = "Data Source=" + path + ";Pooling=False";
+                new SqliteMigrationRunner(connection).MigrateAsync().GetAwaiter().GetResult();
+                var repository = new DcsSqliteEditorWorkspaceRepository(connection);
+                var discovery = new InventorySmokeDiscovery { Observations = Observations() };
+                var inventory = new HardwareInventoryManager(new SqliteHardwareInventoryRepository(connection), discovery);
+                var scanned = inventory.ScanAsync().GetAwaiter().GetResult();
+                inventory.SaveAsync(scanned.Select(row => new HardwareInventoryEdit(row, true, "PTO2", "Panel", false,
+                    ["winctrl-pto2"], ReviewMapping: true)).ToArray()).GetAwaiter().GetResult();
+                var workspace = MixedSnapshotFixture.Create();
+                if (existingGenericUiLayer)
+                {
+                    var saved = inventory.ReadSnapshotAsync().GetAwaiter().GetResult();
+                    var unit = DcsInventoryHardwareAuthoring.Choices(saved)[0];
+                    workspace = DcsInventoryHardwareAuthoring.Add(workspace, unit, AssignmentLayer.UiLayer);
+                }
+                repository.SaveAsync(workspace).GetAwaiter().GetResult();
+                var shared = new InventoryDeviceDiscovery(inventory, discovery);
+                shared.Discover();
+                window = new(new DcsModuleWorkspaceViewModel(workspace), repository: repository,
+                    deviceDiscovery: shared, inventory: inventory, persistLayout: false);
+                window.Show();
+                var view = WorkspaceUi.Navigate(window, "Devices");
+                var choices = (ComboBox)view.FindName("InventoryUnits");
+                Wait(window, () => choices.Items.Count == 2);
+                var choice = choices.Items.Cast<InventoryHardwareChoice>().First();
+                Require(choice.Instance.PreferredHardwareId == "winctrl-pto2", "Shared PTO2 preference was not saved.");
+                var available = (ItemsControl)view.FindName("AvailableDeviceRows");
+                Wait(window, () => ThemeControlSmoke.Children(available).OfType<Button>().Count() == 2);
+                Click(window, ThemeControlSmoke.Children(available).OfType<Button>().Single(x => Equals(x.Tag, choice)));
+                var status = (TextBlock)view.FindName("StatusMessage");
+                Wait(window, () => status.Text.StartsWith("Inventory unit added", StringComparison.Ordinal) ||
+                    status.Text.StartsWith("Device was not added", StringComparison.Ordinal));
+                var device = DcsWorkspaceStructureEditor.Describe(window.DcsContext.Working!).Devices.Single(x =>
+                    x.PhysicalGuid == choice.Instance.PhysicalGuid && x.Layer == AssignmentLayer.Module);
+                var profileId = device.ProfileId;
+                var drawing = window.DcsContext.Working!.Diagrams.Single(x => x.ProfileId == profileId);
+                Require(drawing.CustomMapping is not null && drawing.Svg.Contains("data:image/", StringComparison.Ordinal),
+                    "Issue 427: adding PTO2 did not use its saved hardware artwork: " + status.Text);
+                Require(DcsSnapshotDeviceKneeboardRenderer.Generate(window.DcsContext.Working!).Count > 0,
+                    "PTO2 drawing did not produce kneeboard output.");
+                Require(available.Items.Cast<InventoryHardwareChoice>().All(x => x.Instance.PhysicalGuid != choice.Instance.PhysicalGuid) &&
+                    available.Items.Count == 1, "Duplicate physical GUID was offered, or the same-name second unit was removed.");
+                var staged = JsonSerializer.Serialize(window.DcsContext.Working);
+                ((Button)view.FindName("AddInventoryUnitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(JsonSerializer.Serialize(window.DcsContext.Working) == staged, "Duplicate PTO2 addition changed the workspace.");
+                ((Button)view.FindName("UnlinkDrawingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(((Button)view.FindName("ApplyCustomDrawingButton")).IsEnabled,
+                    "PTO2 drawing cannot be replaced with an explicit custom drawing.");
+                ((Button)view.FindName("UseRetainedDrawingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var previousContext = SynchronizationContext.Current;
+                Task<Heimdall.Application.Games.WorkspaceOperationResult> save;
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
+                try { save = window.SaveWorkspaceAsync(); }
+                finally { SynchronizationContext.SetSynchronizationContext(previousContext); }
+                Wait(window, () => save.IsCompleted);
+                save.GetAwaiter().GetResult();
+                window.Close(); window = null;
+                var reopened = repository.GetAsync(workspace.Configuration.Module.Id).GetAwaiter().GetResult()!;
+                Require(reopened.Diagrams.Single(x => x.ProfileId == profileId).Svg == drawing.Svg,
+                    "PTO2 artwork changed after save/reopen.");
+                Require(DcsWorkspaceStructureEditor.Describe(reopened).Devices.Single(x => x.ProfileId == profileId && x.Layer == AssignmentLayer.Module).PhysicalGuid ==
+                    choice.Instance.PhysicalGuid, "PTO2 physical GUID changed after save/reopen.");
+            }
+            finally
+            {
+                if (window is not null) { window.DcsContext.Discard(); window.Close(); }
+                EditionAccess.SetForTests(previous);
+                File.Delete(path);
+            }
+        }
+        private static ControllerObservation[] Observations()
+        {
+            var objects = Enumerable.Range(0, 128).Select(index => new ControllerObject(
+                Guid.Parse("a36d02f0-c9f3-11cf-bfc7-444553540000"), 12u | ((uint)index << 8), "Button " + index)).ToList();
+            var axes = new[] { "a36d02e0", "a36d02e1", "a36d02e2", "a36d02f4", "a36d02f5", "a36d02e3", "a36d02e4", "a36d02e4" };
+            for (var index = 0; index < axes.Length; index++)
+                objects.Add(new(Guid.Parse(axes[index] + "-c9f3-11cf-bfc7-444553540000"), 2u | ((uint)index << 8), "Axis " + index));
+            for (var index = 0; index < 4; index++)
+                objects.Add(new(Guid.Parse("a36d02f2-c9f3-11cf-bfc7-444553540000"), 16u | ((uint)index << 8), "POV " + index));
+            var capabilities = ControllerCapabilityMapper.Map(objects);
+            return [new(new(Guid.NewGuid(), "WINCTRL CarrierAce PTO2", true), capabilities),
+                new(new(Guid.NewGuid(), "WINCTRL CarrierAce PTO2", true), capabilities)];
+        }
+        private static void Wait(Window window, Func<bool> ready)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (!ready())
+            {
+                if (DateTime.UtcNow >= deadline) throw new InvalidOperationException("PTO2 shared-artwork regression timed out.");
+                ThemeControlSmoke.Pump(window);
+            }
+        }
+        private static void Click(Window window, Button button)
+        {
+            var previous = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
+            try { button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+            finally { SynchronizationContext.SetSynchronizationContext(previous); }
+        }
+        private static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+        #endregion END private helpers
+    }
+}
