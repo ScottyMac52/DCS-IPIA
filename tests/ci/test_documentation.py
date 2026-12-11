@@ -73,7 +73,7 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn('git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"', publish)
         self.assertIn('"$actual" != "$GITHUB_SHA"', publish)
         self.assertIn("gh api --paginate", publish)
-        self.assertIn("softprops/action-gh-release@v2", publish)
+        self.assertIn("softprops/action-gh-release@v3", publish)
         self.assertIn("GITHUB_TOKEN: ${{ github.token }}", publish)
         self.assertIn("overwrite_files: false", publish)
         self.assertNotIn("target_commitish:", workflow)
