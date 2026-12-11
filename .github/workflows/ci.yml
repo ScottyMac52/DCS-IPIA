@@ -26,6 +26,7 @@ jobs:
       branch_threshold: 80
 
   solution:
+    timeout-minutes: 30
     # Fork and Dependabot PRs stay on disposable GitHub-hosted machines.
     runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')) && '["windows-latest"]' || '["self-hosted","Windows","X64"]') }}
     steps:
@@ -70,11 +71,6 @@ jobs:
       - name: Test setup folder defaults and appsettings persistence
         shell: powershell
         run: ./tests/installer/Test-SavedGamesSettings.ps1
-      - name: Open WPF previews and complete both interactive training scenarios
-        timeout-minutes: 6
-        env:
-          HEIMDALL_MAPPING_PREVIEW: ${{ runner.temp }}/custom-mapping-preview
-        run: dotnet run --project tests/Heimdall.App.Smoke/Heimdall.App.Smoke.csproj --configuration Release --no-build
       - name: Run tests on Windows
         if: ${{ !cancelled() && steps.solution_build.outcome == 'success' }}
         env:
@@ -114,15 +110,38 @@ jobs:
           path: ${{ runner.temp }}/huey-parity
           if-no-files-found: warn
 
+  windows-ui-smoke:
+    # WPF focus/rendering checks need a desktop-capable hosted runner.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      HEIMDALL_SMOKE_RESULTS: ${{ runner.temp }}/wpf-smoke-results
+      HEIMDALL_MAPPING_PREVIEW: ${{ runner.temp }}/wpf-mapping-preview
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Build WPF smoke application
+        run: dotnet build tests/Heimdall.App.Smoke/Heimdall.App.Smoke.csproj --configuration Release
+      - name: Open WPF previews and complete both interactive training scenarios
+        timeout-minutes: 6
+        run: dotnet run --project tests/Heimdall.App.Smoke/Heimdall.App.Smoke.csproj --configuration Release --no-build
+      - name: Upload WPF smoke diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wpf-smoke-diagnostics
+          path: |
+            ${{ runner.temp }}/wpf-smoke-results
+            ${{ runner.temp }}/wpf-mapping-preview
+          if-no-files-found: warn
+
   # Structural layout and documentation checks restored after the refactor cleanup (#219).
   csharp-layout:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Prepare self-hosted Windows tools
-        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
-        shell: powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File {0}
-        run: ./scripts/Initialize-WindowsRunner.ps1
       - name: Check C# type and documentation layout
         run: python3 scripts/check_csharp_layout.py
       - name: Check documentation links and release-note version
@@ -142,14 +161,10 @@ jobs:
   test-reports:
     if: ${{ !cancelled() }}
     name: Publish test results, coverage, and CRAP scores
-    needs: [dotnet, solution]
+    needs: [dotnet, solution, windows-ui-smoke]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Prepare self-hosted Windows tools
-        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
-        shell: powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File {0}
-        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
@@ -185,13 +200,15 @@ jobs:
         env:
           DOTNET_RESULT: ${{ needs.dotnet.result }}
           WINDOWS_RESULT: ${{ needs.solution.result }}
+          WPF_RESULT: ${{ needs.windows-ui-smoke.result }}
         run: |
           mkdir -p TestResults/report
           {
             echo '## CI quality gates'
             echo ''
             echo "Linux build/test/80% line and branch gates: **$DOTNET_RESULT**"
-            echo "Windows solution/test/smoke: **$WINDOWS_RESULT**"
+            echo "Windows VM solution/tests: **$WINDOWS_RESULT**"
+            echo "Hosted Windows WPF smoke: **$WPF_RESULT**"
             echo ''
             if [ -f TestResults/report/SummaryGithub.md ]; then
               cat TestResults/report/SummaryGithub.md
@@ -229,18 +246,10 @@ jobs:
   asset-authoring:
     strategy:
       matrix:
-        include:
-          - os: ubuntu-latest
-            runner: '["ubuntu-latest"]'
-          - os: windows-latest
-            runner: '["self-hosted","Windows","X64"]'
-    runs-on: ${{ fromJSON(matrix.os == 'windows-latest' && github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') && '["windows-latest"]' || matrix.runner) }}
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - name: Prepare self-hosted Windows tools
-        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
-        shell: powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File {0}
-        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -257,15 +266,10 @@ jobs:
           path: asset-authoring-coverage.info
 
   release-candidate:
-    # Fork and Dependabot PRs stay on disposable GitHub-hosted machines.
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')) && '["windows-latest"]' || '["self-hosted","Windows","X64"]') }}
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Prepare self-hosted Windows tools
-        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
-        shell: powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File {0}
-        run: ./scripts/Initialize-WindowsRunner.ps1
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
