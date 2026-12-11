@@ -1,4 +1,6 @@
 using Heimdall.Application;
+using Heimdall.Domain;
+using System.Text.Json;
 
 namespace Heimdall.Dcs
 {
@@ -68,7 +70,7 @@ namespace Heimdall.Dcs
                 .ToDictionary(x => x.Key, x => x.First().InputKey, StringComparer.Ordinal);
             var revision = DrawioMappingImporter.Import(DrawioMappingImporter.WithCatalogInputs(drawio, inputs),
                 choice.Definition, hardware.DeviceId + ".drawio", "bundled-artwork");
-            return DcsUserMappingAdoption.Apply(workspace, profileId, revision);
+            return PinSharedHardware(DcsUserMappingAdoption.Apply(workspace, profileId, revision), profileId, hardware);
         }
 
         /// <summary>Creates independent scope membership after an explicit inventory selection.</summary>
@@ -118,6 +120,24 @@ namespace Heimdall.Dcs
         }
         #endregion END Public
         #region BEGIN private helpers
+        /// <summary>Associates verified shared artwork with its hardware identity while preserving physical profile and native evidence.</summary>
+        private static DcsEditorWorkspaceSnapshot PinSharedHardware(DcsEditorWorkspaceSnapshot workspace, Guid profileId, WorkspaceHardware hardware)
+        {
+            var configuration = workspace.Configuration;
+            var profiles = configuration.Profiles.Select(profile => profile.Id == profileId
+                ? new DcsDeviceProfile(profile.Id, hardware.DeviceId, profile.Instance, profile.Role, profile.SourceName) : profile).ToArray();
+            var sources = new Dictionary<string, string>(workspace.Sources ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+            sources["config/ipia-hardware.json"] = JsonSerializer.Serialize(DcsWorkspaceStructureEditor.Hardware(workspace)
+                .Where(x => x.DeviceId != hardware.DeviceId).Append(hardware).ToArray());
+            return workspace with
+            {
+                Configuration = new(configuration.Module, profiles, configuration.Modifiers, configuration.Bindings, configuration.Provenance),
+                Sources = sources,
+                Diagrams = workspace.Diagrams.Select(diagram => diagram.ProfileId == profileId
+                    ? diagram with { Device = hardware.Diagram.Device, GenericCapabilities = null } : diagram).ToArray()
+            };
+        }
+
         private static bool IsRecognizedPartialDrawing(WorkspaceHardware hardware, InventoryHardwareChoice choice) =>
             (hardware.DeviceId == choice.Instance.PreferredHardwareId ||
              hardware.DeviceId == "winctrl-pto2" && choice.Instance.NativeName.Contains("CarrierAce PTO", StringComparison.OrdinalIgnoreCase)) &&

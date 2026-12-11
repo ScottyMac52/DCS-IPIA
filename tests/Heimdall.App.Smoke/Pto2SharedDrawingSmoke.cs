@@ -103,6 +103,16 @@ namespace Heimdall.App.Smoke
                     x.PhysicalGuid == choice.Instance.PhysicalGuid && x.Layer == AssignmentLayer.Module);
                 var profileId = device.ProfileId;
                 var drawing = window.DcsContext.Working!.Diagrams.Single(x => x.ProfileId == profileId);
+                Require(window.DcsContext.Working!.Configuration.Profiles.Single(x => x.Id == profileId).DeviceId == drawingId,
+                    "Shared artwork still belongs to a generic hardware profile.");
+                var sharedHardware = (ComboBox)view.FindName("ManagedHardware");
+                Require(sharedHardware.SelectedItem is WorkspaceHardware selectedHardware && selectedHardware.DeviceId == drawingId,
+                    "Shared hardware selector does not identify the applied controller.");
+                var artwork = DeviceArtworkProjection.Create(drawing);
+                Require(artwork.Height < drawing.Height && artwork.Controls.All(x => drawing.CustomMapping!.MappedInputs.Contains(x.InputKey)),
+                    "The controller artwork preview still includes the generated generic table.");
+                Require(drawing.Controls.Count == choice.Definition.Capabilities.DcsKeys.Count,
+                    "Separating the artwork discarded native controller inputs.");
                 Require(drawing.CustomMapping is not null && drawing.Svg.Contains("data:image/", StringComparison.Ordinal),
                     "Issue 427: adding PTO2 did not use its saved hardware artwork: " + status.Text);
                 Require(DcsSnapshotDeviceKneeboardRenderer.Generate(window.DcsContext.Working!).Count > 0,
@@ -125,6 +135,8 @@ namespace Heimdall.App.Smoke
                 save.GetAwaiter().GetResult();
                 window.Close(); window = null;
                 var reopened = repository.GetAsync(workspace.Configuration.Module.Id).GetAwaiter().GetResult()!;
+                Require(reopened.Configuration.Profiles.Single(x => x.Id == profileId).DeviceId == drawingId,
+                    "Shared hardware association was lost after save/reopen.");
                 Require(reopened.Diagrams.Single(x => x.ProfileId == profileId).Svg == drawing.Svg,
                     "PTO2 artwork changed after save/reopen.");
                 Require(DcsWorkspaceStructureEditor.Describe(reopened).Devices.Single(x => x.ProfileId == profileId && x.Layer == AssignmentLayer.Module).PhysicalGuid ==
