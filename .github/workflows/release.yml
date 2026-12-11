@@ -90,7 +90,7 @@ jobs:
   windows:
     needs: preflight
     if: needs.preflight.outputs.publish == 'true'
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, X64]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -125,7 +125,7 @@ jobs:
   release:
     needs: [preflight, quality, windows, inventory]
     if: needs.preflight.outputs.publish == 'true'
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, X64]
     permissions:
       contents: read
     steps:
