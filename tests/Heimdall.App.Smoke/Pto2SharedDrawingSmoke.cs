@@ -95,6 +95,21 @@ namespace Heimdall.App.Smoke
                     "PTO2 artwork changed after save/reopen.");
                 Require(DcsWorkspaceStructureEditor.Describe(reopened).Devices.Single(x => x.ProfileId == profileId && x.Layer == AssignmentLayer.Module).PhysicalGuid ==
                     choice.Instance.PhysicalGuid, "PTO2 physical GUID changed after save/reopen.");
+                window = new(new DcsModuleWorkspaceViewModel(reopened), repository: repository,
+                    deviceDiscovery: shared, inventory: inventory, persistLayout: false);
+                window.Show();
+                var reopenedView = WorkspaceUi.Navigate(window, "Devices");
+                var assignedRows = (ItemsControl)reopenedView.FindName("AssignedDeviceRows");
+                Wait(window, () => ThemeControlSmoke.Children(assignedRows).OfType<Button>().Any(x =>
+                    Equals(x.Content, "Remove") && x.Tag is DcsWorkspaceDevice row && row.ProfileId == profileId));
+                Click(window, ThemeControlSmoke.Children(assignedRows).OfType<Button>().Single(x =>
+                    Equals(x.Content, "Remove") && x.Tag is DcsWorkspaceDevice row && row.ProfileId == profileId));
+                Require(!DcsWorkspaceStructureEditor.Describe(window.DcsContext.Working!).Devices.Any(x =>
+                    x.ProfileId == profileId && x.Layer == AssignmentLayer.Module), "An assigned PTO2 could not be removed.");
+                var availableAgain = (ItemsControl)reopenedView.FindName("AvailableDeviceRows");
+                Wait(window, () => availableAgain.Items.Cast<InventoryHardwareChoice>().Any(x =>
+                    x.Instance.PhysicalGuid == choice.Instance.PhysicalGuid));
+                Require(availableAgain.Items.Count == 2, "Removing one PTO2 lost the other same-name physical unit.");
             }
             finally
             {
