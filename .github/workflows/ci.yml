@@ -23,7 +23,8 @@ jobs:
       branch_threshold: 80
 
   solution:
-    runs-on: windows-latest
+    # Fork and Dependabot PRs stay on disposable GitHub-hosted machines.
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')) && '["windows-latest"]' || '["self-hosted","Windows","X64"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -213,8 +214,12 @@ jobs:
   asset-authoring:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - os: ubuntu-latest
+            runner: '["ubuntu-latest"]'
+          - os: windows-latest
+            runner: '["self-hosted","Windows","X64"]'
+    runs-on: ${{ fromJSON(matrix.os == 'windows-latest' && github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') && '["windows-latest"]' || matrix.runner) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -233,7 +238,8 @@ jobs:
           path: asset-authoring-coverage.info
 
   release-candidate:
-    runs-on: windows-latest
+    # Fork and Dependabot PRs stay on disposable GitHub-hosted machines.
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')) && '["windows-latest"]' || '["self-hosted","Windows","X64"]') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
