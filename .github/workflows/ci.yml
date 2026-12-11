@@ -114,9 +114,6 @@ jobs:
     # WPF focus/rendering checks need a desktop-capable hosted runner.
     runs-on: windows-latest
     timeout-minutes: 15
-    env:
-      HEIMDALL_SMOKE_RESULTS: ${{ runner.temp }}/wpf-smoke-results
-      HEIMDALL_MAPPING_PREVIEW: ${{ runner.temp }}/wpf-mapping-preview
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -126,6 +123,9 @@ jobs:
         run: dotnet build tests/Heimdall.App.Smoke/Heimdall.App.Smoke.csproj --configuration Release
       - name: Open WPF previews and complete both interactive training scenarios
         timeout-minutes: 6
+        env:
+          HEIMDALL_SMOKE_RESULTS: ${{ runner.temp }}/wpf-smoke-results
+          HEIMDALL_MAPPING_PREVIEW: ${{ runner.temp }}/wpf-mapping-preview
         run: dotnet run --project tests/Heimdall.App.Smoke/Heimdall.App.Smoke.csproj --configuration Release --no-build
       - name: Upload WPF smoke diagnostics
         if: always()
