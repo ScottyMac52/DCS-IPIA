@@ -95,7 +95,9 @@ namespace Heimdall.Application
                     candidate.Observed?.Device.Name ?? existing!.NativeName, definitionId!, edit.Label.Trim(), edit.Role.Trim(), edit.Selected,
                     existing is null || (changed && edit.AdoptChangedCapabilities) || (edit.ReviewMapping && !changed) ? edit.TemplateCandidates : existing.TemplateCandidates)
                 {
-                    PreferredHardwareId = PreferredDrawing(edit, changed, existing)
+                    PreferredHardwareId = PreferredDrawing(edit, changed, existing),
+                    DrawingReviewed = changed && !edit.AdoptChangedCapabilities ? existing?.DrawingReviewed ?? false :
+                        edit.ReviewMapping || !changed && (existing?.DrawingReviewed ?? false)
                 };
             }
             var snapshot = new HardwareInventorySnapshot(1, definitions.Values.OrderBy(x => x.Id, StringComparer.Ordinal).ToArray(),

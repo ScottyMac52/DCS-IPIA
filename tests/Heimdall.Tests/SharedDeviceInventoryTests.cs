@@ -1,6 +1,9 @@
 using Heimdall.Application;
 using Heimdall.Infrastructure;
 using Xunit;
+using Heimdall.Dcs;
+using Heimdall.Domain;
+using System.Text.Json;
 
 namespace Heimdall.Tests
 {
@@ -91,6 +94,7 @@ namespace Heimdall.Tests
             row = Assert.Single(await reopened.LoadAsync());
             await reopened.SaveAsync([new(row, true, "Renamed offline", "Pilot", false, [], true)]);
             Assert.Null(Assert.Single(reopened.Current.Instances).PreferredHardwareId);
+            Assert.True(Assert.Single(reopened.Current.Instances).DrawingReviewed);
             var oldJson = HardwareInventoryContract.Export(reopened.Current).Replace(
                 ",\"PreferredHardwareId\":null", "", StringComparison.Ordinal);
             Assert.Null(Assert.Single(HardwareInventoryContract.Import(oldJson).Instances).PreferredHardwareId);
@@ -117,6 +121,30 @@ namespace Heimdall.Tests
             Assert.Equal(before, HardwareInventoryContract.Export(await repository.ReadAsync()));
             using var cancellation = new CancellationTokenSource(); cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => discovery.DiscoverAsync(cancellation.Token));
+        }
+
+        /// <summary>Unspecified devices follow shared recognition while reviewed generic and incompatible choices remain generic.</summary>
+        [Fact]
+        public void Shared_drawing_resolution_honors_review_and_native_controls()
+        {
+            var observed = Observation(Guid.NewGuid());
+            var definition = new HardwareDefinition(ControllerCapabilityMapper.Fingerprint(observed.Capabilities!), observed.Capabilities!);
+            var generic = GenericHardwareLayout.Create(definition);
+            var artwork = generic with { DeviceId = "panel", Diagram = generic.Diagram with { GenericCapabilities = null } };
+            var instance = new HardwareInventoryInstance(observed.Device.PhysicalGuid, observed.Device.Name, definition.Id, "Panel", "", true, []);
+            var choice = new InventoryHardwareChoice(instance, definition);
+            var sources = new Dictionary<string, string>
+            {
+                ["config/ipia-hardware.json"] = JsonSerializer.Serialize(new[] { artwork }),
+                ["config/ipia-device-map.json"] = JsonSerializer.Serialize(new SharedDeviceMap([new("panel", ["Identical panel"], null, null)],
+                    new Dictionary<string, IReadOnlyDictionary<string, string>>(), []))
+            };
+            Assert.Equal("panel", DcsInventoryHardwareAuthoring.SharedDrawing(choice, [artwork], sources)?.DeviceId);
+            Assert.Null(DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { DrawingReviewed = true } }, [artwork], sources));
+            Assert.Equal("panel", DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { PreferredHardwareId = "panel", DrawingReviewed = true } }, [artwork], sources)?.DeviceId);
+            Assert.Equal("panel", DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { TemplateCandidates = ["panel"] } }, [artwork], sources)?.DeviceId);
+            Assert.Null(DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { NativeName = "Unknown device" } }, [artwork], sources));
+            Assert.Null(DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { PreferredHardwareId = "missing" } }, [artwork], sources));
         }
 
         /// <summary>Releases the isolated inventory database.</summary>

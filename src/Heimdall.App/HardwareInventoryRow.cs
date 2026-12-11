@@ -35,12 +35,15 @@ namespace Heimdall.App
                     candidate.Observed!.Device.Name, definition.Id, Label, Role, Selected, []);
                 _templates = DcsInventoryHardwareAuthoring.Drawings(hardware, new(unit, definition)).Select(x => x.DeviceId).ToArray();
             }
+            var sharedUnit = candidate.Saved ?? (definition is null ? null : new HardwareInventoryInstance(candidate.PhysicalGuid,
+                candidate.Observed!.Device.Name, definition.Id, Label, Role, Selected, []));
+            var shared = sharedUnit is null || definition is null ? null :
+                DcsInventoryHardwareAuthoring.SharedDrawing(new(sharedUnit, definition), hardware, sources);
+            if (shared is not null) _templates = _templates.Append(shared.DeviceId).Distinct(StringComparer.Ordinal).ToArray();
             MappingChoices = new[] { GenericMapping }.Concat(_templates).Distinct(StringComparer.Ordinal).ToArray();
             MappingOptions = MappingChoices.Select(id => new KeyValuePair<string, string>(id,
                 hardware.FirstOrDefault(x => x.DeviceId == id)?.Label ?? id)).ToArray();
-            MappingChoice = candidate.Saved?.PreferredHardwareId is { } preferred && MappingChoices.Contains(preferred) ? preferred :
-                candidate.Saved?.TemplateCandidates.Count == 1 && MappingChoices.Contains(candidate.Saved.TemplateCandidates[0])
-                ? candidate.Saved.TemplateCandidates[0] : GenericMapping;
+            MappingChoice = shared is not null && MappingChoices.Contains(shared.DeviceId) ? shared.DeviceId : GenericMapping;
         }
         #region BEGIN Public
         /// <summary>Gets immutable review evidence.</summary>

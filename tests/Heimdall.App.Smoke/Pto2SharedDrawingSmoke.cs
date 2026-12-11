@@ -23,12 +23,16 @@ namespace Heimdall.App.Smoke
             VerifyCase(false, legacyPreference: true);
             VerifyCase(true, legacyPreference: true);
             VerifyCase(false, genericPreference: true);
+            VerifyCase(false, unreviewedPreference: true);
+            VerifyCase(false, unreviewedPreference: true, nativeName: "Viper TQS", drawingId: "viper-tqs-mission-pack");
+            VerifyCase(false, unreviewedPreference: true, nativeName: "WINCTRL ViperAce ICP", drawingId: "winctrl-icp");
+            VerifyCase(false, unreviewedPreference: true, nativeName: "VKBSim Gunfighter F14", drawingId: "vkb-f14-gunfighter");
         }
         #endregion END Public
         #region BEGIN private helpers
-        private static void VerifyCase(bool existingGenericUiLayer, bool legacyPreference = false, bool genericPreference = false)
+        private static void VerifyCase(bool existingGenericUiLayer, bool legacyPreference = false, bool genericPreference = false, bool unreviewedPreference = false, string nativeName = "WINCTRL CarrierAce PTO2", string drawingId = "winctrl-pto2")
         {
-            Console.WriteLine("PTO2 shared drawing: " + (existingGenericUiLayer ? "existing generic UI Layer" : "new physical profile"));
+            Console.WriteLine(nativeName + " shared drawing: " + (existingGenericUiLayer ? "existing generic UI Layer" : "new physical profile"));
             var previous = EditionAccess.Policy;
             using var issuer = new OwnerLicenseTestIssuer();
             EditionAccess.SetForTests(issuer.PremiumPolicy);
@@ -39,18 +43,18 @@ namespace Heimdall.App.Smoke
                 var connection = "Data Source=" + path + ";Pooling=False";
                 new SqliteMigrationRunner(connection).MigrateAsync().GetAwaiter().GetResult();
                 var repository = new DcsSqliteEditorWorkspaceRepository(connection);
-                var discovery = new InventorySmokeDiscovery { Observations = Observations() };
+                var discovery = new InventorySmokeDiscovery { Observations = Observations(nativeName) };
                 var inventory = new HardwareInventoryManager(new SqliteHardwareInventoryRepository(connection), discovery);
                 var scanned = inventory.ScanAsync().GetAwaiter().GetResult();
                 inventory.SaveAsync(scanned.Select(row => new HardwareInventoryEdit(row, true, "PTO2", "Panel", false,
-                    genericPreference ? [] : ["winctrl-pto2"], ReviewMapping: !legacyPreference)).ToArray()).GetAwaiter().GetResult();
+                    genericPreference || unreviewedPreference ? [] : [drawingId], ReviewMapping: !legacyPreference && !unreviewedPreference)).ToArray()).GetAwaiter().GetResult();
                 using (var hardwareWindow = new HardwareInventoryWindow(inventory, false))
                 {
                     hardwareWindow.Show();
                     var grid = (DataGrid)hardwareWindow.FindName("HardwareInventoryGrid")!;
                     Wait(hardwareWindow, () => grid.Items.Count == 2 && ((Button)hardwareWindow.FindName("HardwareInventorySave")!).IsEnabled);
                     Require(grid.Items.Cast<HardwareInventoryRow>().All(row => genericPreference
-                        ? row.MappingChoice == row.MappingChoices[0] : row.MappingChoice == "winctrl-pto2"),
+                        ? row.MappingChoice == row.MappingChoices[0] : row.MappingChoice == drawingId),
                         "Shared hardware editor and module disagree on the default drawing: " + string.Join("; ", grid.Items.Cast<HardwareInventoryRow>().Select(row => row.MappingChoice)));
                     hardwareWindow.Close();
                 }
@@ -79,10 +83,19 @@ namespace Heimdall.App.Smoke
                         "Explicit generic shared drawing was replaced with artwork.");
                     return;
                 }
-                Require(legacyPreference ? choice.Instance.PreferredHardwareId is null : choice.Instance.PreferredHardwareId == "winctrl-pto2", "Shared PTO2 preference was not saved.");
+                Require(legacyPreference || unreviewedPreference ? choice.Instance.PreferredHardwareId is null : choice.Instance.PreferredHardwareId == drawingId, "Shared PTO2 preference was not saved.");
                 var available = (ItemsControl)view.FindName("AvailableDeviceRows");
                 Wait(window, () => ThemeControlSmoke.Children(available).OfType<Button>().Count() == 2);
                 Click(window, ThemeControlSmoke.Children(available).OfType<Button>().Single(x => Equals(x.Tag, choice)));
+                view.UpdateLayout();
+                var assignedRows = (ItemsControl)view.FindName("AssignedDeviceRows");
+                var properties = ThemeControlSmoke.Children(assignedRows).OfType<Button>().Where(x => Equals(x.Content, "Properties")).ToArray();
+                Require(properties.Length > 1 && properties.All(x => x.Parent is ActionBar bar &&
+                    bar.Children.OfType<Button>().Any(button => Equals(button.Content, "Remove"))),
+                    "Assigned row actions do not reuse the shared ActionBar control.");
+                var actionX = properties[0].TranslatePoint(new Point(), view).X;
+                Require(properties.All(x => Math.Abs(x.TranslatePoint(new Point(), view).X - actionX) < 1),
+                    "Properties buttons are not aligned across assigned device rows.");
                 var status = (TextBlock)view.FindName("StatusMessage");
                 Wait(window, () => status.Text.StartsWith("Inventory unit added", StringComparison.Ordinal) ||
                     status.Text.StartsWith("Device was not added", StringComparison.Ordinal));
@@ -120,10 +133,10 @@ namespace Heimdall.App.Smoke
                     deviceDiscovery: shared, inventory: inventory, persistLayout: false);
                 window.Show();
                 var reopenedView = WorkspaceUi.Navigate(window, "Devices");
-                var assignedRows = (ItemsControl)reopenedView.FindName("AssignedDeviceRows");
-                Wait(window, () => ThemeControlSmoke.Children(assignedRows).OfType<Button>().Any(x =>
+                var reopenedAssignedRows = (ItemsControl)reopenedView.FindName("AssignedDeviceRows");
+                Wait(window, () => ThemeControlSmoke.Children(reopenedAssignedRows).OfType<Button>().Any(x =>
                     Equals(x.Content, "Remove") && x.Tag is DcsWorkspaceDevice row && row.ProfileId == profileId));
-                Click(window, ThemeControlSmoke.Children(assignedRows).OfType<Button>().Single(x =>
+                Click(window, ThemeControlSmoke.Children(reopenedAssignedRows).OfType<Button>().Single(x =>
                     Equals(x.Content, "Remove") && x.Tag is DcsWorkspaceDevice row && row.ProfileId == profileId));
                 Require(!DcsWorkspaceStructureEditor.Describe(window.DcsContext.Working!).Devices.Any(x =>
                     x.ProfileId == profileId && x.Layer == AssignmentLayer.Module), "An assigned PTO2 could not be removed.");
@@ -139,7 +152,7 @@ namespace Heimdall.App.Smoke
                 File.Delete(path);
             }
         }
-        private static ControllerObservation[] Observations()
+        private static ControllerObservation[] Observations(string nativeName)
         {
             var objects = Enumerable.Range(0, 128).Select(index => new ControllerObject(
                 Guid.Parse("a36d02f0-c9f3-11cf-bfc7-444553540000"), 12u | ((uint)index << 8), "Button " + index)).ToList();
@@ -149,8 +162,8 @@ namespace Heimdall.App.Smoke
             for (var index = 0; index < 4; index++)
                 objects.Add(new(Guid.Parse("a36d02f2-c9f3-11cf-bfc7-444553540000"), 16u | ((uint)index << 8), "POV " + index));
             var capabilities = ControllerCapabilityMapper.Map(objects);
-            return [new(new(Guid.NewGuid(), "WINCTRL CarrierAce PTO2", true), capabilities),
-                new(new(Guid.NewGuid(), "WINCTRL CarrierAce PTO2", true), capabilities)];
+            return [new(new(Guid.NewGuid(), nativeName, true), capabilities),
+                new(new(Guid.NewGuid(), nativeName, true), capabilities)];
         }
         private static void Wait(Window window, Func<bool> ready)
         {

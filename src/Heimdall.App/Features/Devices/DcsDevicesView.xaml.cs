@@ -598,7 +598,7 @@ namespace Heimdall.App.Features.Devices
             var added = AddInventoryMembership(workspace, choice, GenericHardwareLayout.Create(choice.Definition));
             if (existing is not null && !HasUncustomizedGenericProfile(workspace, choice)) return added;
             var profile = DcsWorkspaceStructureEditor.Describe(added).Devices.Single(x => x.PhysicalGuid == choice.Instance.PhysicalGuid && x.Layer == _layer);
-            return DcsInventoryHardwareAuthoring.ApplyDrawing(DcsWorkspaceStructureEditor.SetDrawingLinked(added, profile.ProfileId, false), profile.ProfileId, choice, hardware, source);
+            return DcsInventoryHardwareAuthoring.ApplyDrawing(DcsWorkspaceStructureEditor.SetDrawingLinked(added, profile.ProfileId, false), profile.ProfileId, choice with { Instance = choice.Instance with { PreferredHardwareId = hardware.DeviceId } }, hardware, source);
         }
 
         private static bool HasUncustomizedGenericProfile(DcsEditorWorkspaceSnapshot workspace, InventoryHardwareChoice choice)
@@ -635,14 +635,12 @@ namespace Heimdall.App.Features.Devices
         private void RefreshInventoryDrawing(InventoryHardwareChoice choice)
         {
             var generic = GenericHardwareLayout.Create(choice.Definition) with { Label = "Generic controls (no artwork)" };
+            var shared = DcsInventoryHardwareAuthoring.SharedDrawing(choice, _inventoryHardware, _inventorySources);
             var drawings = DcsInventoryHardwareAuthoring.Drawings(_inventoryHardware, choice);
-            InventoryDrawing.ItemsSource = new[] { generic }.Concat(drawings).ToArray();
-            // Match the shared inventory editor for units saved before PreferredHardwareId existed.
-            var preferredId = choice.Instance.PreferredHardwareId ?? (choice.Instance.TemplateCandidates.Count == 1
-                ? choice.Instance.TemplateCandidates[0] : null);
-            InventoryDrawing.SelectedItem = preferredId is { } preferred
-                ? InventoryDrawing.Items.Cast<WorkspaceHardware>().FirstOrDefault(x => x.DeviceId == preferred) ?? generic
-                : generic;
+            InventoryDrawing.ItemsSource = new[] { generic }.Concat(drawings).Concat(shared is null ? [] : new[] { shared })
+                .DistinctBy(x => x.DeviceId).ToArray();
+            InventoryDrawing.SelectedItem = InventoryDrawing.Items.Cast<WorkspaceHardware>()
+                .First(x => x.DeviceId == (shared?.DeviceId ?? generic.DeviceId));
         }
 
         private bool IsAssignedToScope(InventoryHardwareChoice choice) =>
@@ -734,7 +732,7 @@ namespace Heimdall.App.Features.Devices
             var diagram = workspace.Diagrams.Single(x => x.ProfileId == device.ProfileId);
             if (diagram.GenericCapabilities is not null && diagram.CustomMapping is null)
                 workspace = DcsWorkspaceStructureEditor.SetDrawingLinked(workspace, device.ProfileId, false);
-            return DcsInventoryHardwareAuthoring.ApplyDrawing(workspace, device.ProfileId, choice, hardware, source);
+            return DcsInventoryHardwareAuthoring.ApplyDrawing(workspace, device.ProfileId, choice with { Instance = choice.Instance with { PreferredHardwareId = hardware.DeviceId } }, hardware, source);
         }
 
         private async Task LoadUserMappingsAsync()

@@ -26,6 +26,26 @@ namespace Heimdall.Dcs
                  IsRecognizedPartialDrawing(x, choice)))
                 .DistinctBy(x => x.DeviceId).OrderBy(x => x.Title, StringComparer.Ordinal).ToArray();
 
+        /// <summary>Resolves one shared drawing preference, using shared native recognition for unreviewed inventory.</summary>
+        /// <param name="choice">Saved physical unit and native controls.</param>
+        /// <param name="hardware">Shared bundled drawings.</param>
+        /// <param name="sources">Shared recognition rules and hardware metadata.</param>
+        /// <returns>Compatible shared artwork, or null for explicit generic or unknown hardware.</returns>
+        public static WorkspaceHardware? SharedDrawing(InventoryHardwareChoice choice, IReadOnlyList<WorkspaceHardware> hardware,
+            IReadOnlyDictionary<string, string> sources)
+        {
+            var preferred = choice.Instance.PreferredHardwareId;
+            if (preferred is null && choice.Instance.DrawingReviewed) return null;
+            if (preferred is null && choice.Instance.TemplateCandidates.Count == 1) preferred = choice.Instance.TemplateCandidates[0];
+            if (preferred is null)
+            {
+                preferred = DcsDetectedDeviceHardwareMatcher.Match(sources, hardware,
+                    new(choice.Instance.PhysicalGuid, choice.Instance.NativeName, true, choice.FileName))?.DeviceId;
+            }
+            var reviewed = choice with { Instance = choice.Instance with { PreferredHardwareId = preferred } };
+            return Drawings(hardware, reviewed).SingleOrDefault(x => x.DeviceId == preferred);
+        }
+
         /// <summary>Applies explicitly chosen artwork to an existing inventory unit while preserving all module data.</summary>
         /// <param name="workspace">Current draft.</param>
         /// <param name="profileId">Existing physical module profile.</param>
