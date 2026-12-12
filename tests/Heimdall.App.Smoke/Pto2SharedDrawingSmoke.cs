@@ -144,6 +144,7 @@ namespace Heimdall.App.Smoke
                 window = new(new DcsModuleWorkspaceViewModel(reopened), repository: repository,
                     deviceDiscovery: shared, inventory: inventory, persistLayout: false);
                 window.Show();
+                VerifyAssignmentArtwork(window, profileId, drawing);
                 var reopenedView = WorkspaceUi.Navigate(window, "Devices");
                 var reopenedAssignedRows = (ItemsControl)reopenedView.FindName("AssignedDeviceRows");
                 Wait(window, () => ThemeControlSmoke.Children(reopenedAssignedRows).OfType<Button>().Any(x =>
@@ -164,6 +165,28 @@ namespace Heimdall.App.Smoke
                 File.Delete(path);
             }
         }
+        private static void VerifyAssignmentArtwork(DcsModuleWorkspaceWindow window, Guid profileId, UiLayerDiagram drawing)
+        {
+            var view = WorkspaceUi.Navigate(window, "Assignments");
+            var devices = (ComboBox)view.FindName("DeviceChoice");
+            devices.SelectedValue = profileId;
+            var canvas = (Canvas)view.FindName("Diagram");
+            Wait(window, () => canvas.Children.OfType<Canvas>().Any());
+            var artwork = DeviceArtworkProjection.Create(drawing);
+            Require(canvas.Width == artwork.Width && canvas.Height == artwork.Height,
+                "Assignments still displays the full generic fallback canvas instead of the shared artwork canvas.");
+            var surface = canvas.Children.OfType<Canvas>().Single();
+            var callouts = surface.Children.OfType<Border>().Select(x => x.Tag).OfType<HardwareGraphicControl>().ToArray();
+            Require(callouts.Length > 0 && callouts.All(x => drawing.CustomMapping!.MappedInputs.Contains(x.InputKey)),
+                "Generic fallback callouts are still drawn below the shared controller artwork.");
+            var picker = (ComboBox)view.FindName("InputPicker");
+            Require(picker.Items.Cast<KeyValuePair<string, string>>().Any(x => x.Key == "JOY_BTN128"),
+                "Extra native inputs disappeared from the assignment input picker.");
+            picker.SelectedValue = "JOY_BTN128";
+            Require(((TextBlock)view.FindName("SelectedCallout")).Text.Contains("JOY_BTN128", StringComparison.Ordinal),
+                "An input without an artwork callout cannot be selected for assignment.");
+        }
+
         private static ControllerObservation[] Observations(string nativeName)
         {
             var objects = Enumerable.Range(0, 128).Select(index => new ControllerObject(
