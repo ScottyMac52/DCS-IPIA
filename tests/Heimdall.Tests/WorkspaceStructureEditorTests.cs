@@ -700,6 +700,34 @@ namespace Heimdall.Tests
             Assert.False(DcsWorkspaceStructureEditor.IsDefaultKeyboardModifier(new(AssignmentLayer.Module, ProfileId, key, key, key, ModifierMode.Hold, "Stick")));
             Assert.False(DcsWorkspaceStructureEditor.IsDefaultKeyboardModifier(new(AssignmentLayer.Module, Guid.Empty, "CUSTOM", "K", "Custom", ModifierMode.Hold, "Keyboard")));
         }
+        /// <summary>Imported artwork and inventory artwork may differ without changing physical identity.</summary>
+        [Fact]
+        public void AddsImportedPhysicalControllerToOtherScopeDespiteDifferentArtwork()
+        {
+            var original = Workspace();
+            var file = new DetectedDcsDevice(Guid.Parse("71da6210-432e-11f1-8001-444553540000"), "MOZA AB9 FFB Base", true).FileName;
+            var rebound = DcsWorkspaceStructureEditor.RebindDevice(original,
+                DcsWorkspaceStructureEditor.Describe(original).Devices.First(x => x.Layer == AssignmentLayer.Module), file, "Pilot", "Stick");
+            var aircraft = DcsWorkspaceStructureEditor.Describe(rebound).Devices.Single(x => x.Layer == AssignmentLayer.Module);
+            // Construct the imported UI-only state without deleting authored native bindings.
+            var management = DcsWorkspaceStructureEditor.Describe(rebound);
+            var sources = new Dictionary<string, string>(rebound.Sources!)
+            {
+                [DcsWorkspaceManagement.SourcePath] = JsonSerializer.Serialize(management with
+                {
+                    Devices = management.Devices.Where(x => x.Layer == AssignmentLayer.UiLayer).ToArray()
+                })
+            };
+            var imported = rebound with { Sources = sources };
+            var hardware = new WorkspaceHardware("inventory-moza", "MOZA AB9", file, imported.Diagrams[0]);
+            var added = DcsWorkspaceStructureEditor.AddDevice(imported, hardware, AssignmentLayer.Module, file, aircraft.Instance, aircraft.Role);
+            Assert.Equal(ProfileId, Assert.Single(added.Configuration.Profiles).Id);
+            Assert.Equal("stick", added.Configuration.Profiles[0].DeviceId);
+            Assert.Equal(imported.Diagrams[0].Svg, added.Diagrams[0].Svg);
+            Assert.Equal(imported.Assignments, added.Assignments);
+            Assert.Equal(2, DcsWorkspaceStructureEditor.Describe(added).Devices.Count);
+            Assert.Throws<InvalidOperationException>(() => DcsWorkspaceStructureEditor.AddDevice(added, hardware, AssignmentLayer.Module, file, aircraft.Instance, aircraft.Role));
+        }
         /// <summary>Rebinding preserves authored data while changing exact native filenames and modifiers in both scopes.</summary>
         /// <returns>Completion of real SQLite preservation checks.</returns>
         [Fact]

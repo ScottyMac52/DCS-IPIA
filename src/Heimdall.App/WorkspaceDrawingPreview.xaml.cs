@@ -46,8 +46,9 @@ namespace Heimdall.App
             if (_diagram.DrawingUnlinked || string.IsNullOrWhiteSpace(_diagram.Svg)) { Clear("No drawing available for this controller. Assignments remain available."); return; }
             try
             {
-                var svg = PreviewArtwork.Prepare(CompositeKneeboardRenderer.BuildDeviceSvg(_diagram, _page), _opacity);
-                var bytes = CanonicalSvgRenderer.RenderComplete(svg, _diagram.Width, _diagram.Height);
+                var artwork = DeviceArtworkProjection.Create(_diagram);
+                var svg = PreviewArtwork.Prepare(CompositeKneeboardRenderer.BuildDeviceSvg(artwork, _page), _opacity);
+                var bytes = CanonicalSvgRenderer.RenderComplete(svg, artwork.Width, artwork.Height);
                 using var stream = new MemoryStream(bytes);
                 var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
                 image.StreamSource = stream; image.EndInit(); image.Freeze();

@@ -1,4 +1,6 @@
 using Heimdall.Application;
+using Heimdall.Domain;
+using System.Text.Json;
 
 namespace Heimdall.Dcs
 {
@@ -16,14 +18,35 @@ namespace Heimdall.Dcs
                 .Select(x => new InventoryHardwareChoice(x, inventory.Definitions.Single(d => d.Id == x.DefinitionId))).ToArray();
         }
 
-        /// <summary>Lists artwork whose controls exactly match an adopted unit, without guessing its attached grip.</summary>
+        /// <summary>Lists artwork whose mapped controls exist on an adopted unit, retaining extra native controls through the drawing importer.</summary>
         /// <param name="hardware">Available pinned or bundled drawings.</param>
         /// <param name="choice">Reviewed physical unit.</param>
         /// <returns>Explicit artwork choices; unsupported native objects remain outside the mapped controls.</returns>
         public static IReadOnlyList<WorkspaceHardware> Drawings(IEnumerable<WorkspaceHardware> hardware, InventoryHardwareChoice choice) =>
             hardware.Where(x => x.Diagram.GenericCapabilities is null &&
-                DcsInputKey.SamePhysicalInputs(x.Diagram.Controls.Select(c => c.InputKey), choice.Definition.Capabilities.DcsKeys))
+                (DcsInputKey.SamePhysicalInputs(x.Diagram.Controls.Select(c => c.InputKey), choice.Definition.Capabilities.DcsKeys) ||
+                 IsRecognizedPartialDrawing(x, choice)))
                 .DistinctBy(x => x.DeviceId).OrderBy(x => x.Title, StringComparer.Ordinal).ToArray();
+
+        /// <summary>Resolves one shared drawing preference, using shared native recognition for unreviewed inventory.</summary>
+        /// <param name="choice">Saved physical unit and native controls.</param>
+        /// <param name="hardware">Shared bundled drawings.</param>
+        /// <param name="sources">Shared recognition rules and hardware metadata.</param>
+        /// <returns>Compatible shared artwork, or null for explicit generic or unknown hardware.</returns>
+        public static WorkspaceHardware? SharedDrawing(InventoryHardwareChoice choice, IReadOnlyList<WorkspaceHardware> hardware,
+            IReadOnlyDictionary<string, string> sources)
+        {
+            var preferred = choice.Instance.PreferredHardwareId;
+            if (preferred is null && choice.Instance.DrawingReviewed) return null;
+            if (preferred is null && choice.Instance.TemplateCandidates.Count == 1) preferred = choice.Instance.TemplateCandidates[0];
+            if (preferred is null)
+            {
+                preferred = DcsDetectedDeviceHardwareMatcher.Match(sources, hardware,
+                    new(choice.Instance.PhysicalGuid, choice.Instance.NativeName, true, choice.FileName))?.DeviceId;
+            }
+            var reviewed = choice with { Instance = choice.Instance with { PreferredHardwareId = preferred } };
+            return Drawings(hardware, reviewed).SingleOrDefault(x => x.DeviceId == preferred);
+        }
 
         /// <summary>Applies explicitly chosen artwork to an existing inventory unit while preserving all module data.</summary>
         /// <param name="workspace">Current draft.</param>
@@ -47,7 +70,7 @@ namespace Heimdall.Dcs
                 .ToDictionary(x => x.Key, x => x.First().InputKey, StringComparer.Ordinal);
             var revision = DrawioMappingImporter.Import(DrawioMappingImporter.WithCatalogInputs(drawio, inputs),
                 choice.Definition, hardware.DeviceId + ".drawio", "bundled-artwork");
-            return DcsUserMappingAdoption.Apply(workspace, profileId, revision);
+            return PinSharedHardware(DcsUserMappingAdoption.Apply(workspace, profileId, revision), profileId, hardware);
         }
 
         /// <summary>Creates independent scope membership after an explicit inventory selection.</summary>
@@ -67,7 +90,7 @@ namespace Heimdall.Dcs
                 choice.Definition.Capabilities.DcsKeys))
                 throw new InvalidOperationException("The selected layout must match the inventory's actual supported controls.");
             return DcsWorkspaceStructureEditor.AddDevice(workspace, hardware, layer, choice.FileName,
-                choice.Instance.Label, choice.Instance.Role);
+                choice.Instance.Label, choice.Instance.Role, layer == AssignmentLayer.Module ? choice.Instance.Label : null);
         }
 
         /// <summary>Changes a generic control's module-owned label without changing its DCS input or other units.</summary>
@@ -96,5 +119,30 @@ namespace Heimdall.Dcs
                 ? x with { Controls = replacement.Controls, Svg = replacement.Svg } : x).ToArray() };
         }
         #endregion END Public
+        #region BEGIN private helpers
+        /// <summary>Associates verified shared artwork with its hardware identity while preserving physical profile and native evidence.</summary>
+        private static DcsEditorWorkspaceSnapshot PinSharedHardware(DcsEditorWorkspaceSnapshot workspace, Guid profileId, WorkspaceHardware hardware)
+        {
+            var configuration = workspace.Configuration;
+            var profiles = configuration.Profiles.Select(profile => profile.Id == profileId
+                ? new DcsDeviceProfile(profile.Id, hardware.DeviceId, profile.Instance, profile.Role, profile.SourceName) : profile).ToArray();
+            var sources = new Dictionary<string, string>(workspace.Sources ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+            sources["config/ipia-hardware.json"] = JsonSerializer.Serialize(DcsWorkspaceStructureEditor.Hardware(workspace)
+                .Where(x => x.DeviceId != hardware.DeviceId).Append(hardware).ToArray());
+            return workspace with
+            {
+                Configuration = new(configuration.Module, profiles, configuration.Modifiers, configuration.Bindings, configuration.Provenance),
+                Sources = sources,
+                Diagrams = workspace.Diagrams.Select(diagram => diagram.ProfileId == profileId
+                    ? diagram with { Device = hardware.Diagram.Device, GenericCapabilities = null } : diagram).ToArray()
+            };
+        }
+
+        private static bool IsRecognizedPartialDrawing(WorkspaceHardware hardware, InventoryHardwareChoice choice) =>
+            (hardware.DeviceId == choice.Instance.PreferredHardwareId ||
+             hardware.DeviceId == "winctrl-pto2" && choice.Instance.NativeName.Contains("CarrierAce PTO", StringComparison.OrdinalIgnoreCase)) &&
+            hardware.Diagram.Controls.Count > 0 &&
+            hardware.Diagram.Controls.All(c => choice.Definition.Capabilities.DcsKeys.Any(key => DcsInputKey.SamePhysicalInput(c.InputKey, key)));
+        #endregion END private helpers
     }
 }

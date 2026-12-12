@@ -66,7 +66,7 @@ namespace Heimdall.App.Smoke
                 ["ModifierModeChoice"] = ("Modifiers", "ModifierModeChoice", false),
                 ["ModifierName"] = ("Modifiers", "ModifierName", false),
                 ["PageAuthoringStatus"] = ("Pages", "StatusText", false),
-                ["RebindDeviceButton"] = ("Devices", "Rebind physical unit…", true),
+                ["RebindDeviceButton"] = ("Devices", "RebindDeviceButton", false),
                 ["RemoveAuthoredPageButton"] = ("Pages", "Remove page", true),
                 ["RemoveIntegrationInstructionButton"] = ("Documentation", "Remove selected", true),
                 ["RemoveManagedDeviceButton"] = ("Devices", "Remove", true),

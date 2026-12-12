@@ -63,13 +63,15 @@ namespace Heimdall.App.Features.Assignments
                 using (PerformanceTrace.Measure("diagram.dcs-projection", GetType()))
 #endif
                 { colorPage = DcsKneeboardDraftProjection.CreateCombined(workspace, diagram, snapshot, state.Context.Labels); }
-                var bitmap = _artwork.GetOrRender(PrepareArtwork(diagram, colorPage), diagram.Width, diagram.Height);
+                var artwork = DeviceArtworkProjection.Create(diagram);
+                var artworkControls = artwork.Controls.Select(control => control.Control).ToHashSet(StringComparer.Ordinal);
+                var bitmap = _artwork.GetOrRender(PrepareArtwork(artwork, colorPage), artwork.Width, artwork.Height);
 
-                Diagram.Width = diagram.Width;
-                Diagram.Height = diagram.Height;
+                Diagram.Width = artwork.Width;
+                Diagram.Height = artwork.Height;
                 Diagram.LayoutTransform = new ScaleTransform(Zoom.Value, Zoom.Value);
-                var surface = new Canvas { Width = diagram.Width, Height = diagram.Height };
-                surface.Children.Add(new Image { Source = bitmap, Width = diagram.Width, Height = diagram.Height });
+                var surface = new Canvas { Width = artwork.Width, Height = artwork.Height };
+                surface.Children.Add(new Image { Source = bitmap, Width = artwork.Width, Height = artwork.Height });
                 Diagram.Children.Add(surface);
 
                 var layer = state.Layer;
@@ -95,6 +97,12 @@ namespace Heimdall.App.Features.Assignments
                     var caption = protectedInput ? "MODIFIER\n" + string.Join(", ", reserved.Select(x => x.Name))
                         : assignment is null ? UnAssignedText
                         : state.Context.Labels.GetValueOrDefault(slot.Key) ?? assignment.Command.Name;
+
+                    // Every native input remains selectable; only authored callouts belong on the artwork canvas.
+                    void SelectCallout() => inspector.Select(control, diagram, caption, protectedInput, modifierDescription);
+                    _inputSelections.TryAdd(control.InputKey, SelectCallout);
+                    if (state.InputKey == control.InputKey) SelectCallout();
+                    if (!artworkControls.Contains(control.Control)) continue;
 
                     var variantColor = colorPage.Labels.GetValueOrDefault(control.Control)?.FirstOrDefault(x =>
                         x.Scope == layer && x.ModifierChord == slot.ModifierChord)?.Color
@@ -146,8 +154,6 @@ namespace Heimdall.App.Features.Assignments
                     };
                     border.Drop += (_, args) => drag.DropOnCallout(control, args);
 
-                    void SelectCallout() => inspector.Select(control, diagram, caption, protectedInput, modifierDescription);
-
                     border.PreviewMouseLeftButtonDown += (_, args) =>
                     {
                         drag.Start(control, args, border);
@@ -178,8 +184,6 @@ namespace Heimdall.App.Features.Assignments
                         AssignmentActionPresentation.Show(clearAssignment, actionState(control, WorkspaceAssignmentAction.Clear));
                         AssignmentActionPresentation.Show(tuneAxis, actionState(control, WorkspaceAssignmentAction.TuneAxis));
                     };
-                    _inputSelections.TryAdd(control.InputKey, SelectCallout);
-                    if (state.InputKey == control.InputKey) SelectCallout();
                     border.PreviewMouseMove += (_, args) => drag.Move(border, control, args);
                 }
             }

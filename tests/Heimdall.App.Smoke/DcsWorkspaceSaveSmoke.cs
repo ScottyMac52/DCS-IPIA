@@ -17,6 +17,7 @@ namespace Heimdall.App.Smoke
         internal static void Verify()
         {
             DcsDeviceAddSmoke.Verify();
+            Pto2SharedDrawingSmoke.Verify();
             var previous = EditionAccess.Policy;
             using var issuer = new OwnerLicenseTestIssuer();
             EditionAccess.SetForTests(issuer.PremiumPolicy);

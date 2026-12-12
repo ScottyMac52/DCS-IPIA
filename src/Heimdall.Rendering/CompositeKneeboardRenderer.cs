@@ -24,6 +24,7 @@ namespace Heimdall.Rendering
             ArgumentNullException.ThrowIfNull(page);
             if (diagram.GenericCapabilities is not null && diagram.CustomMapping is null)
                 return GenericKneeboardRenderer.RenderPages(diagram, page, footer, transparent: transparent)[0];
+            diagram = DeviceArtworkProjection.Create(diagram);
             ValidateGlyphs(page, footer);
             var device = CanonicalSvgRenderer.RenderCompleteScaled(
                 PreviewArtwork.Prepare(GraphicWithoutDynamicText(diagram.DrawingUnlinked ? EmptyDrawing(diagram) : diagram.Svg), artworkOpacity), diagram.Width, diagram.Height,
@@ -65,6 +66,7 @@ namespace Heimdall.Rendering
             ArgumentNullException.ThrowIfNull(page);
             if (diagram.GenericCapabilities is not null && diagram.CustomMapping is null)
                 return GenericKneeboardRenderer.BuildPages(diagram, page, footer)[0];
+            diagram = DeviceArtworkProjection.Create(diagram);
             var device = BuildDeviceSvg(diagram, page);
             var png = CanonicalSvgRenderer.RenderCompleteScaled(
                 device, diagram.Width, diagram.Height,
@@ -94,6 +96,7 @@ namespace Heimdall.Rendering
             ArgumentNullException.ThrowIfNull(diagram);
             ArgumentNullException.ThrowIfNull(page);
             if (diagram.DrawingUnlinked) return EmptyDrawing(diagram);
+            diagram = DeviceArtworkProjection.Create(diagram);
             using var reader = XmlReader.Create(new StringReader(diagram.Svg), new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Prohibit,

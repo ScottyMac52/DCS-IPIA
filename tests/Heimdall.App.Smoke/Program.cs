@@ -64,6 +64,7 @@ namespace Heimdall.App.Smoke
                 "squadrons" => SquadronsGroup,
                 "dcs-shared" => DcsSharedGroup,
                 "browser-state" => BrowserEditorConformanceSmoke.Verify,
+                "device-add" => VerifyDeviceAdd,
                 _ => throw new ArgumentException("Unknown smoke group: " + group, nameof(group))
             };
             // Every group owns the shared themed host; startup creates it after logging, as the single-process Main did.
@@ -85,6 +86,11 @@ namespace Heimdall.App.Smoke
         {
             EditionAccess.SetForTests(issuer.Policy); AppearanceManager.Configure(null); ThemeManager.Apply("Light");
             AppearanceManager.ResetForTests();
+        }
+        private static void VerifyDeviceAdd()
+        {
+            DcsDeviceAddSmoke.Verify();
+            Pto2SharedDrawingSmoke.Verify();
         }
         private static void CreateHost()
         {

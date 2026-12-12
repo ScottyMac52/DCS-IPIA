@@ -49,6 +49,7 @@ namespace Heimdall.App.Smoke
                 var view = WorkspaceUi.Navigate(window, "Devices");
                 var choices = (ComboBox)view.FindName("InventoryUnits");
                 Wait(window, () => choices.Items.Count == 1);
+                Require(choices.SelectedIndex == -1, "The inventory silently selected a physical unit.");
                 choices.SelectedIndex = 0;
                 var choice = (InventoryHardwareChoice)choices.SelectedItem;
                 var devices = (DataGrid)view.FindName("ManagedDevices");
@@ -65,14 +66,13 @@ namespace Heimdall.App.Smoke
                 Require(JsonSerializer.Serialize(window.DcsContext.Working) == before && devices.Items.Count == count &&
                     !window.Session.HasPendingChanges, "A rejected device addition changed the workspace.");
                 Require(((Expander)view.FindName("DeviceSettings")).IsExpanded, "Rejected native settings remained hidden.");
+                var available = (ItemsControl)view.FindName("AvailableDeviceRows");
+                Require(available.Items.Count == 1, "The unassigned device was missing from the available list.");
                 var drawingChoices = (ComboBox)view.FindName("InventoryDrawing");
-                Require(drawingChoices.SelectedItem is null && drawingChoices.Items.Cast<WorkspaceHardware>().Any(x => x.DeviceId == "tm-sol-r-ava-r-pov"),
-                    "The inventory flow did not offer explicit compatible SOL-R artwork.");
-                ((Button)view.FindName("AddInventoryUnitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Require(devices.Items.Count == count && status.Text.StartsWith("Choose a drawing", StringComparison.Ordinal),
-                    "The inventory flow silently chose generic controls instead of requiring a drawing choice.");
-                drawingChoices.SelectedItem = drawingChoices.Items.Cast<WorkspaceHardware>().Single(x => x.Diagram.GenericCapabilities is not null);
-                ((Button)view.FindName("AddInventoryUnitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Wait(window, () => ThemeControlSmoke.Children(available).OfType<Button>().Any(x => Equals(x.Tag, choice)));
+                ThemeControlSmoke.Children(available).OfType<Button>().Single(x => Equals(x.Tag, choice))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(available.Items.Count == 0, "An assigned device remained in the available list.");
                 Require(devices.Items.Count == count + 1 && devices.SelectedItem is DcsWorkspaceDevice added &&
                     added.PhysicalGuid == choice.Instance.PhysicalGuid && added.FileName == choice.FileName,
                     "The inventory addition was not visible and selected in the module list.");
@@ -80,10 +80,16 @@ namespace Heimdall.App.Smoke
                     "The valid inventory addition did not report a staged change.");
                 var staged = JsonSerializer.Serialize(window.DcsContext.Working);
                 ((Button)view.FindName("AddInventoryUnitButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Require(status.Text.Contains("already belongs", StringComparison.Ordinal) &&
+                Require(!((Button)view.FindName("AddInventoryUnitButton")).IsEnabled &&
+                    ((TextBlock)view.FindName("InventoryMembership")).Text.Contains("Already assigned", StringComparison.Ordinal) &&
                     JsonSerializer.Serialize(window.DcsContext.Working) == staged && devices.Items.Count == count + 1,
                     "Duplicate inventory addition reported success or changed the draft.");
                 var addedId = ((DcsWorkspaceDevice)devices.SelectedItem).ProfileId;
+                Require(drawingChoices.SelectedItem is WorkspaceHardware fallback && fallback.Diagram.GenericCapabilities is not null &&
+                    drawingChoices.Items.Cast<WorkspaceHardware>().Any(x => x.DeviceId == "tm-sol-r-ava-r-pov"),
+                    "The inventory flow did not default to generic controls while offering compatible SOL-R artwork.");
+                Require(window.DcsContext.Working!.Diagrams.Single(x => x.ProfileId == addedId).GenericCapabilities is not null,
+                    "The added inventory unit did not retain its generic controls.");
                 ((Button)view.FindName("UnlinkDrawingButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 drawingChoices.SelectedItem = drawingChoices.Items.Cast<WorkspaceHardware>().Single(x => x.DeviceId == "tm-sol-r-ava-r-pov");
                 // Direct event invocation need not install a dispatcher synchronization context.
@@ -99,6 +105,7 @@ namespace Heimdall.App.Smoke
                     status.Text.StartsWith("Artwork was not applied", StringComparison.Ordinal));
                 Require(window.DcsContext.Working!.Diagrams.Single(x => x.ProfileId == addedId).Svg.Contains("data:image/", StringComparison.Ordinal),
                     "Applying bundled SOL-R artwork to the existing generic unit failed: " + status.Text);
+                VerifyKneeboardStaging(view, window);
                 var save = StartSave(window);
                 Wait(window, () => save.IsCompleted);
                 save.GetAwaiter().GetResult();
@@ -112,6 +119,11 @@ namespace Heimdall.App.Smoke
                 var memberships = ((DataGrid)reopened.FindName("ManagedDevices")).Items.Cast<DcsWorkspaceDevice>().ToArray();
                 Require(memberships.Length == count + 1 && memberships.Any(x => x.PhysicalGuid == choice.Instance.PhysicalGuid),
                     "The saved inventory device disappeared after reopening from SQLite.");
+                var reopenedDevices = (DataGrid)reopened.FindName("ManagedDevices");
+                reopenedDevices.SelectedItem = memberships.Single(x => x.ProfileId == addedId);
+                Require(((TextBox)reopened.FindName("ManagedKneeboardTitle")).Text == "SOL-R regression title" &&
+                    ((TextBox)reopened.FindName("ManagedKneeboardSubtitle")).Text == "SOL-R regression subtitle",
+                    "Automatically staged kneeboard text disappeared after reopening from SQLite.");
                 Require(persisted.Diagrams.Single(x => x.ProfileId == addedId).CustomMapping is not null,
                     "The selected SOL-R artwork disappeared after reopening from SQLite.");
             }
@@ -124,6 +136,23 @@ namespace Heimdall.App.Smoke
         }
         #endregion END Public
         #region BEGIN private helpers
+        private static void VerifyKneeboardStaging(FrameworkElement view, DcsModuleWorkspaceWindow window)
+        {
+            var title = (TextBox)view.FindName("ManagedKneeboardTitle");
+            var subtitle = (TextBox)view.FindName("ManagedKneeboardSubtitle");
+            title.Text = "SOL-R regression title";
+            title.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(
+                System.Windows.Input.Keyboard.PrimaryDevice, Environment.TickCount, title, subtitle)
+                { RoutedEvent = System.Windows.Input.Keyboard.LostKeyboardFocusEvent });
+            subtitle.Text = "SOL-R regression subtitle";
+            subtitle.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(
+                System.Windows.Input.Keyboard.PrimaryDevice, Environment.TickCount, subtitle, title)
+                { RoutedEvent = System.Windows.Input.Keyboard.LostKeyboardFocusEvent });
+            var source = window.DcsContext.Working!.Sources!["config/kneeboard.json"];
+            Require(source.Contains("SOL-R regression title", StringComparison.Ordinal) &&
+                source.Contains("SOL-R regression subtitle", StringComparison.Ordinal),
+                "Kneeboard text was not automatically staged without an Update click.");
+        }
         private static Task<Heimdall.Application.Games.WorkspaceOperationResult> StartSave(DcsModuleWorkspaceWindow window)
         {
             var previous = SynchronizationContext.Current;

@@ -13,9 +13,17 @@ namespace Heimdall.Dcs
         /// <param name="device">Selected physical instance.</param>
         /// <returns>Recognized shared hardware, or null when the user must choose.</returns>
         public static WorkspaceHardware? Match(DcsEditorWorkspaceSnapshot workspace, DetectedDcsDevice device)
+            => Match(workspace.Sources, DcsWorkspaceStructureEditor.Hardware(workspace), device);
+
+        /// <summary>Uses the same shared recognition rules without requiring an open module.</summary>
+        /// <param name="sources">Shared catalog metadata.</param>
+        /// <param name="choices">Available drawings.</param>
+        /// <param name="device">Native physical identity.</param>
+        /// <returns>Recognized drawing, or null for an unknown controller.</returns>
+        public static WorkspaceHardware? Match(IReadOnlyDictionary<string, string>? sources, IReadOnlyList<WorkspaceHardware> choices,
+            DetectedDcsDevice device)
         {
-            var choices = DcsWorkspaceStructureEditor.Hardware(workspace);
-            if (workspace.Sources?.TryGetValue("config/ipia-device-map.json", out var source) == true)
+            if (sources?.TryGetValue("config/ipia-device-map.json", out var source) == true)
             {
                 var map = JsonSerializer.Deserialize<SharedDeviceMap>(source);
                 var name = device.Name.Replace(" - ", " ", StringComparison.Ordinal);

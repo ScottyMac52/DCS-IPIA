@@ -23,6 +23,15 @@ namespace Heimdall.Application
             .Select(Image).Where(x => x.Length > 0 && !x.StartsWith("data:", StringComparison.Ordinal))
             .Select(SafeAsset).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
+        /// <summary>Reads the authored canvas using the same bounded parser as mapping import, including compressed sources.</summary>
+        /// <param name="source">Verified native or compressed draw.io source.</param>
+        /// <returns>Authored dimensions before generated fallback controls.</returns>
+        public static (double Width, double Height) Canvas(string source)
+        {
+            var graph = Graph(source);
+            return (Number(graph, "pageWidth"), Number(graph, "pageHeight"));
+        }
+
         /// <summary>Adds explicit DCS input keys from a bundled drawing's existing catalog control map.</summary>
         /// <param name="source">Editable native or compressed drawing.</param>
         /// <param name="inputs">Trusted catalog marker-to-input mappings.</param>

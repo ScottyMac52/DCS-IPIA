@@ -6,7 +6,7 @@ The executable initializes isolated data, checks shipped hardware and native PNG
 
 ## Version and notes contract
 
-`release/version.json` and the first line of `release/RELEASE-NOTES.md` must name the same application version. The documented baseline is currently 1.3.0.0. A candidate built from a later commit with that baseline number is a CI candidate, not proof of a published v1.3.0.0 artifact; always identify its full source commit and checksums.
+`release/version.json` and the first line of `release/RELEASE-NOTES.md` must name the same application version. The current release target is 1.5.0.0. Normal source builds read their version from `release/version.json`; tested release packaging supplies that same version explicitly. A candidate is not proof of a published v1.5.0.0 artifact; always identify its full source commit and checksums.
 
 Before publishing a new version:
 

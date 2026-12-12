@@ -16,6 +16,8 @@ namespace Heimdall.App.Features.Devices
         private IDcsModuleWorkspaceContext? _context;
         private bool _showingSavedLink;
         private bool _refreshingDeviceList;
+        private bool _refreshingDeviceDetails;
+        private readonly HashSet<TextBox> _editedPageFields = [];
         private AssignmentLayer _layer = AssignmentLayer.Module;
         private IReadOnlyDictionary<string, string> _inventorySources = new Dictionary<string, string>();
         private WorkspaceHardware[] _inventoryHardware = [];
@@ -25,6 +27,11 @@ namespace Heimdall.App.Features.Devices
         {
             InitializeComponent();
             ManagedDevices.SelectionChanged += ManagedDeviceSelected;
+            foreach (var field in new[] { ManagedKneeboardTitle, ManagedKneeboardSubtitle, MfdLeft, MfdRight, MfdTop, MfdBottom })
+            {
+                field.TextChanged += PageFieldChanged;
+                field.LostKeyboardFocus += PageFieldLostFocus;
+            }
             AppearanceManager.ObserveArtwork(this, Refresh);
         }
 
@@ -107,6 +114,7 @@ namespace Heimdall.App.Features.Devices
             // Refresh details explicitly rather than depending on SelectionChanged.
             RefreshSelectedDevice();
             StatusText.Text = $"{devices.Length} devices in {_layer}";
+            RefreshInventoryMembership();
         }
 
         private void ManagedDeviceSelected(object sender, SelectionChangedEventArgs e)
@@ -116,8 +124,19 @@ namespace Heimdall.App.Features.Devices
 
         private void RefreshSelectedDevice()
         {
+            _refreshingDeviceDetails = true;
+            try { PopulateSelectedDevice(); }
+            finally { _refreshingDeviceDetails = false; }
+        }
+
+        private void PopulateSelectedDevice()
+        {
+            _editedPageFields.Clear();
             if (_context?.Working is null || ManagedDevices.SelectedItem is not DcsWorkspaceDevice device)
             {
+                AdvancedProperties.IsExpanded = false;
+                AdvancedProperties.IsEnabled = false;
+                SelectedDeviceTitle.Text = "";
                 ControllerPreview.Clear();
                 ManagedFileName.Text = "";
                 ManagedInstance.Text = "";
@@ -128,6 +147,11 @@ namespace Heimdall.App.Features.Devices
                 return;
             }
 
+            AdvancedProperties.IsEnabled = true;
+            SelectedDeviceTitle.Text = device.Title;
+            var inventoryGuid = device.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(device.FileName);
+            InventoryUnits.SelectedItem = InventoryUnits.Items.Cast<InventoryHardwareChoice>()
+                .FirstOrDefault(x => x.Instance.PhysicalGuid == inventoryGuid);
             var profile = _context.Working.Configuration.Profiles.Single(x => x.Id == device.ProfileId);
             ManagedHardware.SelectedItem = (ManagedHardware.ItemsSource as IEnumerable<WorkspaceHardware>)?
                 .FirstOrDefault(x => x.DeviceId == profile.DeviceId);
@@ -198,6 +222,35 @@ namespace Heimdall.App.Features.Devices
             if (_context is null || !UseRetainedDrawingButton.IsEnabled || ManagedDevices.SelectedItem is not DcsWorkspaceDevice device) return;
             if (!StageEdit(workspace => DcsWorkspaceStructureEditor.SetDrawingLinked(workspace, device.ProfileId, true))) return;
         }
+        private void PageFieldChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_refreshingDeviceDetails && sender is TextBox field && ManagedDevices.SelectedItem is DcsWorkspaceDevice)
+                _editedPageFields.Add(field);
+        }
+
+        private void PageFieldLostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
+        {
+            StagePageFields();
+        }
+
+        private bool StagePageFields()
+        {
+            if (_editedPageFields.Count == 0) return true;
+            if (_context is null || ManagedDevices.SelectedItem is not DcsWorkspaceDevice device || _layer != AssignmentLayer.Module) return false;
+            var title = _editedPageFields.Contains(ManagedKneeboardTitle) ? ManagedKneeboardTitle.Text : null;
+            var subtitle = _editedPageFields.Contains(ManagedKneeboardSubtitle) ? ManagedKneeboardSubtitle.Text : null;
+            var labels = new Dictionary<string, string>
+            {
+                ["left"] = MfdLeft.Text, ["right"] = MfdRight.Text,
+                ["top"] = MfdTop.Text, ["bottom"] = MfdBottom.Text
+            };
+            if (!StageEdit(workspace => DcsWorkspaceStructureEditor.UpdateDevice(workspace, device,
+                device.FileName, device.Instance, device.Role, labels, null, title, subtitle))) return false;
+            _editedPageFields.Clear();
+            StatusMessage.Text = "Kneeboard changes staged. Save to database to keep them, or Discard draft.";
+            return true;
+        }
+
         private void UpdateDeviceClicked(object sender, RoutedEventArgs e)
         {
             if (_context is null || ManagedDevices.SelectedItem is not DcsWorkspaceDevice device)
@@ -270,6 +323,7 @@ namespace Heimdall.App.Features.Devices
             if (_context is null) return;
             try
             {
+                if (!StagePageFields()) return;
                 await _context.SaveAsync();
                 Refresh();
                 StatusMessage.Text = "Saved to database.";
@@ -280,6 +334,8 @@ namespace Heimdall.App.Features.Devices
         private void NewDeviceClicked(object sender, RoutedEventArgs e)
         {
             ManagedDevices.SelectedItem = null;
+            AdvancedProperties.IsEnabled = true;
+            AdvancedProperties.IsExpanded = true;
             DeviceSettings.IsExpanded = true;
             ManagedFileName.Text = "";
             ManagedInstance.Text = "";
@@ -308,6 +364,8 @@ namespace Heimdall.App.Features.Devices
                     _layer == AssignmentLayer.Module ? ManagedKneeboardTitle.Text : null,
                     _layer == AssignmentLayer.Module ? ManagedKneeboardSubtitle.Text : null)))
             {
+                AdvancedProperties.IsEnabled = true;
+                AdvancedProperties.IsExpanded = true;
                 DeviceSettings.IsExpanded = true;
                 return;
             }
@@ -456,16 +514,19 @@ namespace Heimdall.App.Features.Devices
                 var choices = DcsInventoryHardwareAuthoring.Choices(await _context.Inventory.ReadSnapshotAsync());
                 if (_context.DeviceDiscovery is InventoryDeviceDiscovery)
                 {
-                    var connected = _context.DeviceDiscovery.Discover().Select(x => x.PhysicalGuid).ToHashSet();
+                    var connected = ((InventoryDeviceDiscovery)_context.DeviceDiscovery).Current.Select(x => x.PhysicalGuid).ToHashSet();
                     choices = choices.Where(x => connected.Contains(x.Instance.PhysicalGuid)).ToArray();
                 }
                 _inventorySources = await DcsModuleWorkspaceLoader.LoadHardwareAsync(BundledSharedCatalog.Root);
                 _inventoryHardware = EditionAccess.Hardware(JsonSerializer.Deserialize<WorkspaceHardware[]>(
                     _inventorySources["config/ipia-hardware.json"]) ?? [], EditionAccess.Training(_context)).ToArray();
-                InventoryUnits.ItemsSource = choices.Where(choice => EditionAccess.Policy.HasPremium ||
+                var selectedGuid = (InventoryUnits.SelectedItem as InventoryHardwareChoice)?.Instance.PhysicalGuid;
+                var eligible = choices.Where(choice => EditionAccess.Policy.HasPremium ||
                     _context.DeviceDiscovery is InventoryDeviceDiscovery && choice.Instance.PreferredHardwareId is { } preferred &&
                     EditionAccess.Policy.AllowsHardware(preferred)).ToArray();
-                if (InventoryUnits.Items.Count > 0) InventoryUnits.SelectedIndex = 0;
+                InventoryUnits.ItemsSource = eligible;
+                InventoryUnits.SelectedItem = eligible.FirstOrDefault(x => x.Instance.PhysicalGuid == selectedGuid);
+                RefreshInventoryMembership();
             }
             catch (Exception ex)
             {
@@ -473,7 +534,7 @@ namespace Heimdall.App.Features.Devices
             }
         }
 
-        private void AddInventoryClicked(object sender, RoutedEventArgs e)
+        private async void AddInventoryClicked(object sender, RoutedEventArgs e)
         {
             if (_context is null || InventoryUnits.SelectedItem is not InventoryHardwareChoice choice)
             {
@@ -483,31 +544,147 @@ namespace Heimdall.App.Features.Devices
 
             if (InventoryDrawing.SelectedItem is not WorkspaceHardware hardware)
             {
-                StatusMessage.Text = "Choose a drawing for this unit, or explicitly choose generic controls without artwork.";
+                StatusMessage.Text = "The saved drawing is unavailable or does not match the controller. Review its drawing in global Devices before adding it.";
                 return;
             }
-            if (_context.DeviceDiscovery is InventoryDeviceDiscovery &&
-                !_context.DeviceDiscovery.Discover().Any(x => x.PhysicalGuid == choice.Instance.PhysicalGuid))
+            if (_context.DeviceDiscovery is InventoryDeviceDiscovery discovery &&
+                !discovery.Current.Any(x => x.PhysicalGuid == choice.Instance.PhysicalGuid))
             {
                 StatusMessage.Text = "This controller is offline. Reconnect it before adding it to this game.";
                 return;
             }
-            if (!StageEdit(workspace =>
-                DcsInventoryHardwareAuthoring.Add(PinInventoryHardware(workspace, hardware), choice, _layer, hardware))) return;
+            if (IsAssignedToScope(choice))
+            {
+                StatusMessage.Text = "This physical device already belongs to the selected scope.";
+                return;
+            }
+            if (!await StageInventoryAdditionAsync(choice, hardware)) return;
 
             SelectDevice(choice.FileName);
+            AdvancedProperties.IsExpanded = false;
             StatusMessage.Text = "Inventory unit added and staged. Save to database to keep it, or Discard draft.";
+        }
+
+        private async Task<bool> StageInventoryAdditionAsync(InventoryHardwareChoice choice, WorkspaceHardware hardware)
+        {
+            if (DcsInputKey.SamePhysicalInputs(hardware.Diagram.Controls.Select(c => c.InputKey), choice.Definition.Capabilities.DcsKeys) &&
+                (hardware.Diagram.GenericCapabilities is not null || !HasUncustomizedGenericProfile(_context!.Working!, choice)))
+                return StageEdit(workspace => AddInventoryMembership(workspace, choice, hardware));
+            var version = _context!.ContentVersion;
+            var layer = _layer;
+            try
+            {
+                var path = Path.ChangeExtension(hardware.Diagram.Path.Replace("/svg/", "/drawio/", StringComparison.Ordinal), ".drawio").Replace('\\', '/');
+                var source = await BundledSharedCatalog.ReadTextAsync(path);
+                return await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_context.ContentVersion != version || _layer != layer)
+                        throw new InvalidOperationException("Workspace changed while artwork was loading. Add the device again.");
+                    return StageEdit(workspace => AddInventoryWithArtwork(workspace, choice, hardware, source));
+                });
+            }
+            catch (Exception ex)
+            {
+                StatusMessage.Text = "Device was not added: " + ex.Message;
+                return false;
+            }
+        }
+
+        private DcsEditorWorkspaceSnapshot AddInventoryWithArtwork(DcsEditorWorkspaceSnapshot workspace,
+            InventoryHardwareChoice choice, WorkspaceHardware hardware, string source)
+        {
+            var existing = DcsWorkspaceStructureEditor.Describe(workspace).Devices.FirstOrDefault(x =>
+                (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == choice.Instance.PhysicalGuid);
+            var added = AddInventoryMembership(workspace, choice, GenericHardwareLayout.Create(choice.Definition));
+            if (existing is not null && !HasUncustomizedGenericProfile(workspace, choice)) return added;
+            var profile = DcsWorkspaceStructureEditor.Describe(added).Devices.Single(x => x.PhysicalGuid == choice.Instance.PhysicalGuid && x.Layer == _layer);
+            return DcsInventoryHardwareAuthoring.ApplyDrawing(DcsWorkspaceStructureEditor.SetDrawingLinked(added, profile.ProfileId, false), profile.ProfileId, choice with { Instance = choice.Instance with { PreferredHardwareId = hardware.DeviceId } }, hardware, source);
+        }
+
+        private static bool HasUncustomizedGenericProfile(DcsEditorWorkspaceSnapshot workspace, InventoryHardwareChoice choice)
+        {
+            var device = DcsWorkspaceStructureEditor.Describe(workspace).Devices.FirstOrDefault(x =>
+                (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == choice.Instance.PhysicalGuid);
+            var diagram = device is null ? null : workspace.Diagrams.Single(x => x.ProfileId == device.ProfileId);
+            return diagram?.GenericCapabilities is not null && diagram.CustomMapping is null;
+        }
+
+        private DcsEditorWorkspaceSnapshot AddInventoryMembership(DcsEditorWorkspaceSnapshot workspace,
+            InventoryHardwareChoice choice, WorkspaceHardware hardware)
+        {
+            var existing = DcsWorkspaceStructureEditor.Describe(workspace).Devices.FirstOrDefault(x =>
+                (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == choice.Instance.PhysicalGuid);
+            // Adding a second scope must not replace the imported profile's pinned hardware or artwork.
+            return DcsInventoryHardwareAuthoring.Add(existing is null ? PinInventoryHardware(workspace, hardware) : workspace,
+                choice, _layer, hardware);
         }
 
         private void InventoryUnitSelected(object sender, SelectionChangedEventArgs e)
         {
-            if (InventoryDrawing is null || InventoryUnits.SelectedItem is not InventoryHardwareChoice choice) return;
+            if (InventoryDrawing is null) return;
+            if (InventoryUnits.SelectedItem is not InventoryHardwareChoice choice)
+            {
+                InventoryDrawing.ItemsSource = null;
+                RefreshInventoryMembership();
+                return;
+            }
+            RefreshInventoryDrawing(choice);
+            RefreshInventoryMembership();
+        }
+
+        private void RefreshInventoryDrawing(InventoryHardwareChoice choice)
+        {
             var generic = GenericHardwareLayout.Create(choice.Definition) with { Label = "Generic controls (no artwork)" };
+            var shared = DcsInventoryHardwareAuthoring.SharedDrawing(choice, _inventoryHardware, _inventorySources);
             var drawings = DcsInventoryHardwareAuthoring.Drawings(_inventoryHardware, choice);
-            InventoryDrawing.ItemsSource = new[] { generic }.Concat(drawings).ToArray();
-            InventoryDrawing.SelectedItem = choice.Instance.PreferredHardwareId is { } preferred
-                ? InventoryDrawing.Items.Cast<WorkspaceHardware>().FirstOrDefault(x => x.DeviceId == preferred) ?? generic
-                : _context?.DeviceDiscovery is InventoryDeviceDiscovery || drawings.Count == 0 ? generic : null;
+            InventoryDrawing.ItemsSource = new[] { generic }.Concat(drawings).Concat(shared is null ? [] : new[] { shared })
+                .DistinctBy(x => x.DeviceId).ToArray();
+            InventoryDrawing.SelectedItem = InventoryDrawing.Items.Cast<WorkspaceHardware>()
+                .First(x => x.DeviceId == (shared?.DeviceId ?? generic.DeviceId));
+        }
+
+        private bool IsAssignedToScope(InventoryHardwareChoice choice) =>
+            _context?.Working is { } workspace && DcsWorkspaceStructureEditor.Describe(workspace).Devices.Any(x =>
+                x.Layer == _layer && (x.PhysicalGuid ?? DcsPhysicalIdentity.FromFileName(x.FileName)) == choice.Instance.PhysicalGuid);
+
+        private void RefreshInventoryMembership()
+        {
+            if (InventoryMembership is null || AddInventoryUnitButton is null) return;
+            var scope = _layer == AssignmentLayer.Module ? "aircraft" : "UI Layer";
+            AddInventoryUnitButton.Content = "Add to " + scope;
+            var choice = InventoryUnits.SelectedItem as InventoryHardwareChoice;
+            var assigned = choice is not null && IsAssignedToScope(choice);
+            AddInventoryUnitButton.IsEnabled = _context?.Working is not null && choice is not null && !assigned;
+            InventoryMembership.Text = choice is null ? "Choose a global device to add." :
+                assigned ? "Already assigned to this " + scope + "." : "Available to add to this " + scope + ".";
+            if (AvailableDeviceRows is null || AvailableEmpty is null) return;
+            var available = InventoryUnits.Items.Cast<InventoryHardwareChoice>()
+                .Where(x => !IsAssignedToScope(x)).ToArray();
+            AvailableDeviceRows.ItemsSource = available;
+            AvailableEmpty.Visibility = available.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void AddAvailableClicked(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: InventoryHardwareChoice choice }) return;
+            InventoryUnits.SelectedItem = choice;
+            RefreshInventoryDrawing(choice);
+            AddInventoryClicked(sender, e);
+        }
+
+        private void DevicePropertiesClicked(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: DcsWorkspaceDevice device }) return;
+            ManagedDevices.SelectedItem = device;
+            AdvancedProperties.IsExpanded = true;
+            AdvancedProperties.BringIntoView();
+        }
+
+        private void RemoveAssignedClicked(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: DcsWorkspaceDevice device }) return;
+            ManagedDevices.SelectedItem = device;
+            RemoveDeviceClicked(sender, e);
         }
 
         private DcsEditorWorkspaceSnapshot PinInventoryHardware(DcsEditorWorkspaceSnapshot workspace, WorkspaceHardware hardware)
@@ -539,7 +716,7 @@ namespace Heimdall.App.Features.Devices
                 {
                     if (_context.ContentVersion != version)
                         throw new InvalidOperationException("The workspace changed while artwork was loading. Select it again.");
-                    if (!StageEdit(workspace => DcsInventoryHardwareAuthoring.ApplyDrawing(workspace, device.ProfileId, choice, hardware, source))) return;
+                    if (!StageEdit(workspace => ApplySelectedInventoryDrawing(workspace, device, choice, hardware, source))) return;
                     StatusMessage.Text = "Artwork applied. Save to database to keep it. Assignments and physical identity retained.";
                 });
             }
@@ -547,6 +724,15 @@ namespace Heimdall.App.Features.Devices
             {
                 await Dispatcher.InvokeAsync(() => StatusMessage.Text = "Artwork was not applied: " + ex.Message);
             }
+        }
+
+        private static DcsEditorWorkspaceSnapshot ApplySelectedInventoryDrawing(DcsEditorWorkspaceSnapshot workspace,
+            DcsWorkspaceDevice device, InventoryHardwareChoice choice, WorkspaceHardware hardware, string source)
+        {
+            var diagram = workspace.Diagrams.Single(x => x.ProfileId == device.ProfileId);
+            if (diagram.GenericCapabilities is not null && diagram.CustomMapping is null)
+                workspace = DcsWorkspaceStructureEditor.SetDrawingLinked(workspace, device.ProfileId, false);
+            return DcsInventoryHardwareAuthoring.ApplyDrawing(workspace, device.ProfileId, choice with { Instance = choice.Instance with { PreferredHardwareId = hardware.DeviceId } }, hardware, source);
         }
 
         private async Task LoadUserMappingsAsync()

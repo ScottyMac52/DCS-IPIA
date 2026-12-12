@@ -91,12 +91,7 @@ namespace Heimdall.Application
                     definitionId = ControllerCapabilityMapper.Fingerprint(caps);
                     definitions.TryAdd(definitionId, new(definitionId, caps));
                 }
-                instances[candidate.PhysicalGuid] = new(candidate.PhysicalGuid,
-                    candidate.Observed?.Device.Name ?? existing!.NativeName, definitionId!, edit.Label.Trim(), edit.Role.Trim(), edit.Selected,
-                    existing is null || (changed && edit.AdoptChangedCapabilities) || (edit.ReviewMapping && !changed) ? edit.TemplateCandidates : existing.TemplateCandidates)
-                {
-                    PreferredHardwareId = PreferredDrawing(edit, changed, existing)
-                };
+                instances[candidate.PhysicalGuid] = UpdatedInstance(edit, existing, definitionId!, changed);
             }
             var snapshot = new HardwareInventorySnapshot(1, definitions.Values.OrderBy(x => x.Id, StringComparer.Ordinal).ToArray(),
                 instances.Values.OrderBy(x => x.PhysicalGuid).ToArray(), observations.Values.OrderBy(x => x.Device.PhysicalGuid).ToArray());
@@ -126,6 +121,22 @@ namespace Heimdall.Application
         }
         #endregion END Public
         #region BEGIN private helpers
+        /// <summary>Builds one reviewed unit while preserving preferences when changed controls have not been adopted.</summary>
+        private static HardwareInventoryInstance UpdatedInstance(HardwareInventoryEdit edit, HardwareInventoryInstance? existing,
+            string definitionId, bool changed)
+        {
+            var candidate = edit.Candidate;
+            return new(candidate.PhysicalGuid, candidate.Observed?.Device.Name ?? existing!.NativeName,
+                definitionId, edit.Label.Trim(), edit.Role.Trim(), edit.Selected,
+                existing is null || (changed && edit.AdoptChangedCapabilities) || (edit.ReviewMapping && !changed)
+                    ? edit.TemplateCandidates : existing.TemplateCandidates)
+            {
+                PreferredHardwareId = PreferredDrawing(edit, changed, existing),
+                DrawingReviewed = changed && !edit.AdoptChangedCapabilities ? existing?.DrawingReviewed ?? false :
+                    edit.ReviewMapping || !changed && (existing?.DrawingReviewed ?? false)
+            };
+        }
+
         private static string? PreferredDrawing(HardwareInventoryEdit edit, bool changed, HardwareInventoryInstance? existing)
         {
             if (changed && !edit.AdoptChangedCapabilities) return existing?.PreferredHardwareId;

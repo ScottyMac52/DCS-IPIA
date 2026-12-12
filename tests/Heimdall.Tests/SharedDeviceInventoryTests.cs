@@ -1,6 +1,9 @@
 using Heimdall.Application;
 using Heimdall.Infrastructure;
 using Xunit;
+using Heimdall.Dcs;
+using Heimdall.Domain;
+using System.Text.Json;
 
 namespace Heimdall.Tests
 {
@@ -91,6 +94,7 @@ namespace Heimdall.Tests
             row = Assert.Single(await reopened.LoadAsync());
             await reopened.SaveAsync([new(row, true, "Renamed offline", "Pilot", false, [], true)]);
             Assert.Null(Assert.Single(reopened.Current.Instances).PreferredHardwareId);
+            Assert.True(Assert.Single(reopened.Current.Instances).DrawingReviewed);
             var oldJson = HardwareInventoryContract.Export(reopened.Current).Replace(
                 ",\"PreferredHardwareId\":null", "", StringComparison.Ordinal);
             Assert.Null(Assert.Single(HardwareInventoryContract.Import(oldJson).Instances).PreferredHardwareId);
@@ -117,6 +121,59 @@ namespace Heimdall.Tests
             Assert.Equal(before, HardwareInventoryContract.Export(await repository.ReadAsync()));
             using var cancellation = new CancellationTokenSource(); cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => discovery.DiscoverAsync(cancellation.Token));
+        }
+
+        /// <summary>Unspecified devices follow shared recognition while reviewed generic and incompatible choices remain generic.</summary>
+        [Fact]
+        public void Shared_drawing_resolution_honors_review_and_native_controls()
+        {
+            var observed = Observation(Guid.NewGuid());
+            var definition = new HardwareDefinition(ControllerCapabilityMapper.Fingerprint(observed.Capabilities!), observed.Capabilities!);
+            var generic = GenericHardwareLayout.Create(definition);
+            var artwork = generic with { DeviceId = "panel", Diagram = generic.Diagram with { GenericCapabilities = null } };
+            var instance = new HardwareInventoryInstance(observed.Device.PhysicalGuid, observed.Device.Name, definition.Id, "Panel", "", true, []);
+            var choice = new InventoryHardwareChoice(instance, definition);
+            var sources = new Dictionary<string, string>
+            {
+                ["config/ipia-hardware.json"] = JsonSerializer.Serialize(new[] { artwork }),
+                ["config/ipia-device-map.json"] = JsonSerializer.Serialize(new SharedDeviceMap([new("panel", ["Identical panel"], null, null)],
+                    new Dictionary<string, IReadOnlyDictionary<string, string>>(), []))
+            };
+            Assert.Equal("panel", DcsInventoryHardwareAuthoring.SharedDrawing(choice, [artwork], sources)?.DeviceId);
+            Assert.Null(DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { DrawingReviewed = true } }, [artwork], sources));
+            Assert.Equal("panel", DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { PreferredHardwareId = "panel", DrawingReviewed = true } }, [artwork], sources)?.DeviceId);
+            Assert.Equal("panel", DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { TemplateCandidates = ["panel"] } }, [artwork], sources)?.DeviceId);
+            Assert.Null(DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { NativeName = "Unknown device" } }, [artwork], sources));
+            Assert.Null(DcsInventoryHardwareAuthoring.SharedDrawing(choice with { Instance = instance with { PreferredHardwareId = "missing" } }, [artwork], sources));
+        }
+
+        /// <summary>Changed native controls preserve a reviewed drawing until capability adoption is explicitly accepted.</summary>
+        [Theory]
+        [InlineData(false, false, false, false)]
+        [InlineData(false, false, true, false)]
+        [InlineData(true, false, false, true)]
+        [InlineData(true, false, true, true)]
+        [InlineData(false, true, false, false)]
+        [InlineData(false, true, true, true)]
+        [InlineData(true, true, false, false)]
+        [InlineData(true, true, true, true)]
+        public async Task Drawing_review_tracks_explicit_capability_adoption(bool reviewed, bool adopt, bool review, bool expected)
+        {
+            var repository = await Repository();
+            var observed = Observation(Guid.NewGuid());
+            var native = new InventoryTestDiscovery { Observations = [observed] };
+            var manager = new HardwareInventoryManager(repository, native);
+            var row = Assert.Single(await manager.ScanAsync());
+            await manager.SaveAsync([new(row, true, "Panel", "", false, [], reviewed)]);
+            var originalDefinition = Assert.Single(manager.Current.Instances).DefinitionId;
+            native.Observations = [observed with { Capabilities = ControllerCapabilityMapper.Map([
+                new(Guid.NewGuid(), 12, "Button"), new(Guid.NewGuid(), 268, "Added button")]) }];
+            row = Assert.Single(await manager.ScanAsync());
+            Assert.True(row.Changed);
+            await manager.SaveAsync([new(row, true, "Panel", "", adopt, [], review)]);
+            var unit = Assert.Single((await repository.ReadAsync()).Instances);
+            Assert.Equal(expected, unit.DrawingReviewed);
+            Assert.Equal(!adopt, unit.DefinitionId == originalDefinition);
         }
 
         /// <summary>Releases the isolated inventory database.</summary>
