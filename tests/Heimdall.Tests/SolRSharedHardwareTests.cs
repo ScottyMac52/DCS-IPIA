@@ -46,7 +46,14 @@ namespace Heimdall.Tests
             Assert.Contains("data:image/", diagram.Svg, StringComparison.Ordinal);
             Assert.Equal(before.Assignments, workspace.Assignments);
             Assert.Equal(before.Labels, workspace.Labels);
-            Assert.Equal(before.Configuration.Profiles, workspace.Configuration.Profiles);
+            var adoptedProfile = Assert.Single(workspace.Configuration.Profiles);
+            Assert.Equal(new DcsDeviceProfile(profile.Id, hardware.DeviceId, profile.Instance, profile.Role, profile.SourceName), adoptedProfile);
+            Assert.Equal(before.Configuration.Modifiers, workspace.Configuration.Modifiers);
+            Assert.Equal(before.Configuration.Bindings, workspace.Configuration.Bindings);
+            Assert.Equal(hardware.Diagram.Device, diagram.Device);
+            Assert.Null(diagram.GenericCapabilities);
+            Assert.Equal(definition.Id, diagram.CustomMapping!.Definition.Id);
+            Assert.True(diagram.Controls.Select(x => x.InputKey).ToHashSet(StringComparer.Ordinal).SetEquals(definition.Capabilities.DcsKeys));
             Assert.Equal(JsonSerializer.Serialize(DcsWorkspaceStructureEditor.Describe(before)),
                 JsonSerializer.Serialize(DcsWorkspaceStructureEditor.Describe(workspace)));
             GenericHardwareLayout.ValidateWorkspace(workspace);
@@ -62,6 +69,7 @@ namespace Heimdall.Tests
                 await repository.SaveAsync(workspace);
                 var reopened = (await repository.GetAsync(workspace.Configuration.Module.Id))!;
                 Assert.Equal(diagram.Svg, Assert.Single(reopened.Diagrams).Svg);
+                Assert.Equal(adoptedProfile, Assert.Single(reopened.Configuration.Profiles));
                 Assert.Equal(profile.Id, Assert.Single(reopened.Configuration.Profiles).Id);
                 Assert.Equal(workspace.Assignments, reopened.Assignments);
                 Assert.Equal(workspace.Labels, reopened.Labels);
